@@ -589,8 +589,6 @@
   "studio.compress.extreme": "Extrême (JPEG 45 %, 1100px)",
   "studio.compress.level": "Niveau de compression",
   "studio.compress.light": "Légère (JPEG 85 %, 2400px)",
-  "studio.compress.scan": "Scan (texte net, papier à 150 dpi)",
-  "studio.compress.scan_small": "Scan, taille minimale (texte net, papier à 100 dpi)",
   "studio.crop.action": "Appliquer le rognage en direct",
   "studio.crop.label": "Rogner toutes les marges ({pct}%)",
   "studio.delete_image": "Supprimer l'image",
@@ -1023,5 +1021,18 @@
   "settings.word_external_engine_hint": "Désactivé par défaut. Activé, l'outil Word vers PDF utilise votre LibreOffice ou Microsoft Word installé et indique quel moteur a fonctionné. Sinon, le convertisseur intégré est utilisé.",
   "status.created_word_pdf_external": "PDF de {pages} pages créé depuis le document Word avec {engine}",
   "status.word_engine_fallback": " (moteur intégré utilisé : {reason})",
-  "status.current": "{name} ({pages} pages · {size})"
+  "status.current": "{name} ({pages} pages · {size})",
+  "studio.compress.smart": "Intelligente (texte net, images à 150 dpi)",
+  "studio.compress.smart_small": "Intelligente, taille minimale (texte net, images à 100 dpi)",
+  "tools.send_to_claude.label": "Traduire ou résumer avec Claude",
+  "tools.send_to_claude.desc": "Copie ce PDF et ouvre votre page Claude, prêt à coller.",
+  "claude.open_first": "Ouvrez d'abord un PDF.",
+  "claude.paste_now": "PDF copié. Appuyez sur Ctrl+V dans la page Claude.",
+  "claude.choose_file": "Votre page Claude est ouverte. Choisissez-y le PDF.",
+  "claude.bad_link": "Ce n'est pas un lien de page Claude. Il commence par https://claude.ai/",
+  "claude.title": "Connecter votre page Claude",
+  "claude.intro": "Collez le lien de votre page PDF translator. Il est mémorisé uniquement sur cet ordinateur. Les PDF que vous y collez sont envoyés à Claude.",
+  "claude.save": "Enregistrer et continuer",
+  "settings.claude_link": "Lien de la page Claude",
+  "settings.claude_link_hint": "Utilisé par Traduire ou résumer avec Claude. Effacez-le pour qu'il soit redemandé."
 }

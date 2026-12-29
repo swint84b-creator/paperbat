@@ -1,4 +1,4 @@
-//! Layered compression for scans (Mixed Raster Content, ISO/IEC 16485).
+//! Smart compression: layers for page-sized pictures and scans (Mixed Raster Content, ISO/IEC 16485).
 //!
 //! A scanned page is split into a full-resolution 1-bit mask holding the shape of the text
 //! (stored losslessly as CCITT Group 4), a small picture of the text colour, and a small picture
@@ -659,9 +659,9 @@ enum Pixels {
 }
 
 /// Decode an image, or `None` when it can't be read faithfully and has to stay as it is.
-fn decode(doc: &Document, s: &Stream) -> Option<Pixels> {
+fn decode(doc: &Document, s: &Stream, min_pixels: usize) -> Option<Pixels> {
     let d = &s.dict;
-    if [&b"SMask"[..], b"Mask", b"ImageMask", b"Decode"]
+    if [&b"Mask"[..], b"ImageMask", b"Decode"]
         .iter()
         .any(|k| d.has(k))
     {
@@ -671,7 +671,7 @@ fn decode(doc: &Document, s: &Stream) -> Option<Pixels> {
         usize::try_from(int(doc, d, b"Width")).ok()?,
         usize::try_from(int(doc, d, b"Height")).ok()?,
     );
-    if !(MIN_PIXELS..=MAX_PIXELS).contains(&w.checked_mul(h)?) {
+    if !(min_pixels..=MAX_PIXELS).contains(&w.checked_mul(h)?) {
         return None;
     }
     let n = components(doc, d)?;
@@ -728,11 +728,80 @@ enum Replacement {
         paper: Box<Stream>,
         ink: Option<Box<(Stream, Stream)>>,
     },
+    Transparent {
+        colour: Box<Stream>,
+        /// The new mask, or the reference to the one that stays.
+        soft: std::result::Result<Box<Stream>, Object>,
+    },
+}
+
+/// Shrink a picture with soft transparency. It stays a single picture: its see-through parts have
+/// no paper to separate text from. The transparency itself is stored without loss.
+fn compress_transparent(
+    doc: &Document,
+    s: &Stream,
+    dpi: f32,
+    cfg: LayerSettings,
+) -> Option<Replacement> {
+    let soft_ref = s.dict.get(b"SMask").ok()?;
+    let soft = deref(doc, soft_ref).as_stream().ok()?;
+    // With /Matte the colours were blended with a backdrop and must stay in step with the mask
+    if soft.dict.has(b"Matte") {
+        return None;
+    }
+    let Pixels::Colour(rgb) = decode(doc, s, MIN_PIXELS)? else {
+        return None;
+    };
+    let (w, h) = scaled(
+        rgb.width() as usize,
+        rgb.height() as usize,
+        dpi,
+        cfg.paper_dpi,
+    );
+    let colour = jpeg_stream(
+        &resize(&rgb, w, h),
+        cfg.paper_quality,
+        SamplingFactor::F_1_1,
+    )?;
+    let soft_before = soft.content.len();
+    let smaller_soft = match decode(doc, soft, 1) {
+        Some(Pixels::Colour(levels)) => {
+            let (mw, mh) = (levels.width() as usize, levels.height() as usize);
+            let (mw, mh) = (mw.min(w), mh.min(h));
+            let level: Vec<u8> = resize(&levels, mw, mh).pixels().map(|p| p[0]).collect();
+            deflate(&level)
+                .filter(|data| data.len() < soft_before)
+                .map(|data| image_stream(mw, mh, "DeviceGray", 8, "FlateDecode", data))
+        }
+        // One-bit and unusual masks are small already: keep them
+        _ => None,
+    };
+    let soft_after = smaller_soft
+        .as_ref()
+        .map_or(soft_before, |m| m.content.len());
+    let (before, after) = (
+        s.content.len() + soft_before,
+        colour.content.len() + soft_after,
+    );
+    ((after as f32) < before as f32 * 0.95).then(|| Replacement::Transparent {
+        colour: Box::new(colour),
+        soft: smaller_soft.map(Box::new).ok_or_else(|| soft_ref.clone()),
+    })
+}
+
+fn deflate(data: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Write;
+    let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    enc.write_all(data).ok()?;
+    enc.finish().ok()
 }
 
 fn compress_image(doc: &Document, s: &Stream, dpi: f32, cfg: LayerSettings) -> Option<Replacement> {
+    if s.dict.has(b"SMask") {
+        return compress_transparent(doc, s, dpi, cfg);
+    }
     let before = s.content.len();
-    let rgb = match decode(doc, s)? {
+    let rgb = match decode(doc, s, MIN_PIXELS)? {
         Pixels::Colour(rgb) => rgb,
         Pixels::BlackWhite(map) => {
             let new = g4_stream(&map, false)?;
@@ -784,6 +853,14 @@ pub(crate) fn compress_scans(doc: &mut Document, cfg: LayerSettings) -> u32 {
         for (id, new) in done {
             let stream = match new {
                 Replacement::Image(s) => *s,
+                Replacement::Transparent { mut colour, soft } => {
+                    let soft = match soft {
+                        Ok(mask) => Object::Reference(doc.add_object(*mask)),
+                        Err(kept) => kept,
+                    };
+                    colour.dict.set("SMask", soft);
+                    *colour
+                }
                 Replacement::Layers { paper, ink } => {
                     let mut layers = dictionary! { "Paper" => doc.add_object(*paper) };
                     let mut content = b"/Paper Do".to_vec();

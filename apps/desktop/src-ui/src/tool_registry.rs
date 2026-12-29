@@ -567,6 +567,14 @@ pub const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
         title: "AI & Spaces",
         tools: &[
             ToolDef {
+                id: "send_to_claude",
+                label: "Translate or Summarize with Claude",
+                description: "Copy this PDF and open your Claude page, ready to paste.",
+                color: "#d97757",
+                keywords: &["claude", "translate", "translation", "summarize", "ai", "ask"],
+                icon: IC_SPARKLES,
+            },
+            ToolDef {
                 id: "summary",
                 label: "Document Summary",
                 description: "Extract key sentences, word counts, and reading time.",
@@ -645,8 +653,8 @@ mod tests {
             assert!(seen.insert(tool.id), "duplicate tool id {}", tool.id);
             assert_eq!(find_tool(tool.id).map(|found| found.id), Some(tool.id));
         }
-        assert_eq!(seen.len(), 41);
-        assert_eq!(tool_count(), 41);
+        assert_eq!(seen.len(), 42);
+        assert_eq!(tool_count(), 42);
         for pinned in DEFAULT_PINNED_TOOLS {
             assert!(find_tool(pinned).is_some(), "pinned tool {pinned} missing");
         }
@@ -662,6 +670,9 @@ mod tests {
         assert!(tool_ids("edit").contains(&"insert_image"));
         assert!(tool_ids("organize").contains(&"insert_blank"));
         assert!(tool_ids("organize").contains(&"insert_from_file"));
-        assert_eq!(tool_ids("ai_spaces"), ["summary", "spaces"]);
+        assert_eq!(
+            tool_ids("ai_spaces"),
+            ["send_to_claude", "summary", "spaces"]
+        );
     }
 }

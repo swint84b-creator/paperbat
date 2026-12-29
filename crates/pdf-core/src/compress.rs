@@ -15,11 +15,12 @@ pub enum CompressPreset {
     Light,
     Balanced,
     Extreme,
-    /// Layered scan compression: sharp text, paper and photos at 150 dpi
-    Scan,
-    /// Layered scan compression with paper and photos at 100 dpi
-    #[serde(rename = "scan-small")]
-    ScanSmall,
+    /// Layered compression for any PDF: sharp text, paper and photos at 150 dpi
+    #[serde(alias = "scan")]
+    Smart,
+    /// As `Smart`, with paper and photos at 100 dpi
+    #[serde(rename = "smart-small", alias = "scan-small")]
+    SmartSmall,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -59,12 +60,12 @@ impl CompressOptions {
                 max_image_dim: Some(1100),
                 scan_layers: None,
             },
-            CompressPreset::Scan => Self {
+            CompressPreset::Smart => Self {
                 jpeg_quality: 70,
                 max_image_dim: None,
                 scan_layers: Some(ScanDetail::Standard),
             },
-            CompressPreset::ScanSmall => Self {
+            CompressPreset::SmartSmall => Self {
                 jpeg_quality: 50,
                 max_image_dim: None,
                 scan_layers: Some(ScanDetail::Small),

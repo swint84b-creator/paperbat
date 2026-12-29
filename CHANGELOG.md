@@ -4,7 +4,8 @@ All notable changes to Paperbat are documented in this file.
 
 ## Unreleased
 
-- **Layered scan compression (`crates/pdf-core/src/mrc.rs`)**: new `scan` and `scan-small` presets in the desktop app, CLI and MCP server. Scanned pages are split into a lossless full-resolution text mask, a small text colour layer and a small paper layer (Mixed Raster Content). Regions that don't match the scan once rebuilt keep their original pixels. Signed files are refused.
+- **Smart compression (`crates/pdf-core/src/mrc.rs`)**: new `smart` and `smart-small` presets for any PDF in the desktop app, CLI and MCP server. Scans and page-sized pictures are split into a lossless full-resolution text mask, a small text colour layer and a small paper layer (Mixed Raster Content); regions that don't match the original once rebuilt keep their own pixels. Pictures with soft transparency are shrunk too. Signed files are refused. The earlier names `scan` and `scan-small` still work.
+- **Translate or Summarize with Claude (`claude_page.rs`)**: copies the open PDF, unsaved edits included, and opens the user's own Claude page to paste it. Nothing is sent until the user pastes. The link is kept on the computer.
 - **MarkItDown (`crates/pdf-core/src/markitdown.rs`)**: *Any Document to Markdown* and `paperbat to-md` convert Word, PowerPoint, Excel, HTML, EPUB and other documents through an installed copy of Microsoft's MarkItDown. Audio, video and web addresses are refused, because those would go online.
 - **Markdown to PDF**: *Markdown to PDF* and `paperbat from-md`, laid out by the Word renderer (headings, nested lists, tables, bold and italic, non-Latin scripts).
 - **Updater off**: the original project's releases lack these features, so this build doesn't offer them.

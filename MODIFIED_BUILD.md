@@ -7,8 +7,9 @@ contributors, MIT licensed. Keep `LICENSE` when you share it.
 
 | Feature | In the app | Command line |
 |---|---|---|
-| Sharp scan compression | Compress > Scan | `paperbat compress in.pdf -o out.pdf --preset scan` |
-| Smallest scans | Compress > Scan, smallest | `--preset scan-small` |
+| Smart compression, for any PDF | Compress > Smart | `paperbat compress in.pdf -o out.pdf --preset smart` |
+| Smallest files | Compress > Smart, smallest | `--preset smart-small` |
+| Translate or summarize with Claude | All tools > Translate or Summarize with Claude | |
 | Office, web and e-book files to Markdown | All tools > Any Document to Markdown | `paperbat to-md report.docx -o report.md` |
 | Markdown to PDF | All tools > Markdown to PDF | `paperbat from-md notes.md -o notes.pdf` |
 
@@ -31,5 +32,7 @@ If the app can't find it, set the `PAPERBAT_MARKITDOWN` environment variable to 
 
 ## Limits
 
-- The scan presets discard detail in photos and paper. Keep the original of important scans.
+- Translate or Summarize with Claude needs a page made in Claude. Paperbat asks for its link once. It leaves
+  one copy of the last PDF in the temporary files folder.
+- The Smart presets discard detail in photos and paper. Keep the original of important scans.
 - Markdown to PDF leaves pictures out, and code is not shown in a fixed-width font.

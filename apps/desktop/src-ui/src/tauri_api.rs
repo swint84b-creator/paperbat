@@ -537,6 +537,26 @@ pub async fn pick_single_image() -> Option<String> {
 }
 
 /// Pick one or more files whose pages can be inserted (PDF, Word, image).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ClaudeHandOff {
+    pub copied: bool,
+}
+
+/// Where the link of the user's Claude page is remembered, on this computer only.
+pub const CLAUDE_LINK_KEY: &str = "paperbat.claude_link";
+
+pub async fn send_to_claude(path: &str, name: &str, url: &str) -> Result<ClaudeHandOff, String> {
+    tauri_invoke(
+        "cmd_send_to_claude",
+        &serde_json::json!({ "path": path, "name": name, "url": url }),
+    )
+    .await
+}
+
+pub async fn check_claude_link(url: &str) -> Result<String, String> {
+    tauri_invoke("cmd_check_claude_link", &serde_json::json!({ "url": url })).await
+}
+
 async fn pick_one(name: &str, extensions: &[&str]) -> Option<String> {
     let args = serde_json::json!({
         "options": {

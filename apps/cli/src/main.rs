@@ -40,10 +40,12 @@ enum CliPreset {
     Light,
     Balanced,
     Extreme,
-    /// Scans: sharp text layer, paper and photos at 150 dpi
-    Scan,
-    /// Scans: as `scan`, with paper and photos at 100 dpi
-    ScanSmall,
+    /// Sharp text, paper and photos at 150 dpi; best for scans
+    #[value(alias = "scan")]
+    Smart,
+    /// As `smart`, with paper and photos at 100 dpi
+    #[value(alias = "scan-small")]
+    SmartSmall,
 }
 
 impl From<CliPreset> for CompressPreset {
@@ -52,8 +54,8 @@ impl From<CliPreset> for CompressPreset {
             CliPreset::Light => CompressPreset::Light,
             CliPreset::Balanced => CompressPreset::Balanced,
             CliPreset::Extreme => CompressPreset::Extreme,
-            CliPreset::Scan => CompressPreset::Scan,
-            CliPreset::ScanSmall => CompressPreset::ScanSmall,
+            CliPreset::Smart => CompressPreset::Smart,
+            CliPreset::SmartSmall => CompressPreset::SmartSmall,
         }
     }
 }

@@ -154,6 +154,29 @@ pub fn SettingsModal(
                                         </div>
                                     </label>
 
+                                    <label style="display:block;padding:8px 0">
+                                        <strong>{move || i18n.t("settings.claude_link", "Claude page link")}</strong>
+                                        <span class="settings-hint" style="display:block;margin:2px 0 6px">
+                                            {move || i18n.t("settings.claude_link_hint", "Used by Translate or Summarize with Claude. Clear it to be asked again.")}
+                                        </span>
+                                        <input
+                                            type="text"
+                                            class="input"
+                                            style="width:100%"
+                                            placeholder="https://claude.ai/..."
+                                            prop:value=move || {
+                                                crate::tauri_api::storage_get(crate::tauri_api::CLAUDE_LINK_KEY)
+                                                    .unwrap_or_default()
+                                            }
+                                            on:change=move |ev| {
+                                                crate::tauri_api::storage_set(
+                                                    crate::tauri_api::CLAUDE_LINK_KEY,
+                                                    event_target_value(&ev).trim(),
+                                                );
+                                            }
+                                        />
+                                    </label>
+
                                     <label class="settings-check-row">
                                         <input
                                             type="checkbox"

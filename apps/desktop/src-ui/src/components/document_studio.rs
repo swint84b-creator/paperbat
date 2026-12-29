@@ -945,6 +945,7 @@ pub fn DocumentStudio(
     on_save: Callback<()>,
     on_save_as: Callback<()>,
     on_open_path: Callback<String>,
+    on_send_to_claude: Callback<()>,
     on_status: Callback<(StatusKind, String)>,
 ) -> impl IntoView {
     let i18n = use_i18n();
@@ -5364,6 +5365,14 @@ pub fn DocumentStudio(
                                     {svg_icon(IC_SEARCH, 16, "#0ea5e9")}
                                     " " {move || i18n.t("studio.tool_ocr", "Recognize Text (Offline OCR)")}
                                 </button>
+                                <button
+                                    type="button"
+                                    class="tool-row"
+                                    on:click=move |_| on_send_to_claude.run(())
+                                >
+                                    {svg_icon(IC_SPARKLES, 16, "#d97757")}
+                                    " " {move || i18n.t("tools.send_to_claude.label", "Translate or Summarize with Claude")}
+                                </button>
                             </>
 
                             // Group B: Split/Burst, Comment, Draw, Sign, Forms, Compress, Crop, Bates
@@ -5628,8 +5637,8 @@ pub fn DocumentStudio(
                                             <option value="light">{move || i18n.t("studio.compress.light", "Light (85% JPEG, 2400px)")}</option>
                                             <option value="balanced">{move || i18n.t("studio.compress.balanced", "Balanced (68% JPEG, 1600px)")}</option>
                                             <option value="extreme">{move || i18n.t("studio.compress.extreme", "Extreme (45% JPEG, 1100px)")}</option>
-                                            <option value="scan">{move || i18n.t("studio.compress.scan", "Scan (sharp text, 150 dpi paper)")}</option>
-                                            <option value="scan-small">{move || i18n.t("studio.compress.scan_small", "Scan, smallest (sharp text, 100 dpi paper)")}</option>
+                                            <option value="smart">{move || i18n.t("studio.compress.smart", "Smart (sharp text, 150 dpi images)")}</option>
+                                            <option value="smart-small">{move || i18n.t("studio.compress.smart_small", "Smart, smallest (sharp text, 100 dpi images)")}</option>
                                         </select>
                                     </div>
                                     <button

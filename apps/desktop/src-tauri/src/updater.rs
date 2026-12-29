@@ -582,31 +582,35 @@ fn apply_windows_update(
 #[tauri::command]
 pub fn cmd_open_external_url(url: String) -> Result<(), String> {
     let validated = validate_external_url(&url)?;
+    open_in_browser(&validated)
+}
 
+/// Open an address that was already checked.
+pub(crate) fn open_in_browser(address: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         std::process::Command::new("explorer.exe")
-            .arg(&validated)
+            .arg(address)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(&validated)
+            .arg(address)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
         std::process::Command::new("xdg-open")
-            .arg(&validated)
+            .arg(address)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "android")]
     {
-        let _ = validated;
+        let _ = address;
     }
     Ok(())
 }

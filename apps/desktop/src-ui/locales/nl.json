@@ -589,8 +589,6 @@
   "studio.compress.extreme": "Extreem (45% JPEG, 1100px)",
   "studio.compress.level": "Compressieniveau",
   "studio.compress.light": "Licht (85% JPEG, 2400px)",
-  "studio.compress.scan": "Scan (scherpe tekst, papier op 150 dpi)",
-  "studio.compress.scan_small": "Scan, kleinst (scherpe tekst, papier op 100 dpi)",
   "studio.crop.action": "Bijsnijden direct toepassen",
   "studio.crop.label": "Alle marges bijsnijden ({pct}%)",
   "studio.delete_image": "Afbeelding verwijderen",
@@ -1023,5 +1021,18 @@
   "settings.word_external_engine_hint": "Standaard uit. Aan gebruikt het Word-naar-PDF-hulpmiddel uw geïnstalleerde LibreOffice of Microsoft Word en zegt welke engine draaide. Anders wordt de ingebouwde converter gebruikt.",
   "status.created_word_pdf_external": "PDF van {pages} pagina's gemaakt uit Word-document met {engine}",
   "status.word_engine_fallback": " (ingebouwde engine gebruikt: {reason})",
-  "status.current": "{name} ({pages} pagina's · {size})"
+  "status.current": "{name} ({pages} pagina's · {size})",
+  "studio.compress.smart": "Slim (scherpe tekst, afbeeldingen op 150 dpi)",
+  "studio.compress.smart_small": "Slim, kleinst (scherpe tekst, afbeeldingen op 100 dpi)",
+  "tools.send_to_claude.label": "Vertalen of samenvatten met Claude",
+  "tools.send_to_claude.desc": "Kopieert deze PDF en opent je Claude-pagina, klaar om te plakken.",
+  "claude.open_first": "Open eerst een PDF.",
+  "claude.paste_now": "PDF gekopieerd. Druk op Ctrl+V op de Claude-pagina.",
+  "claude.choose_file": "Je Claude-pagina is open. Kies daar de PDF.",
+  "claude.bad_link": "Dat is geen link van een Claude-pagina. Die begint met https://claude.ai/",
+  "claude.title": "Je Claude-pagina koppelen",
+  "claude.intro": "Plak de link van je PDF translator-pagina. Die wordt alleen op deze computer onthouden. PDF's die je daar plakt, worden naar Claude gestuurd.",
+  "claude.save": "Opslaan en doorgaan",
+  "settings.claude_link": "Link van de Claude-pagina",
+  "settings.claude_link_hint": "Gebruikt door Vertalen of samenvatten met Claude. Maak leeg om opnieuw gevraagd te worden."
 }

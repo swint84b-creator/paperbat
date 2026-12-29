@@ -43,7 +43,7 @@ fn scan_preset_shrinks_and_keeps_the_page() {
     let dir = temp_dir("shrink");
     let pdf = scan_pdf(&dir);
     let before = pixels(&pdf);
-    for preset in [CompressPreset::Scan, CompressPreset::ScanSmall] {
+    for preset in [CompressPreset::Smart, CompressPreset::SmartSmall] {
         let out = dir.join("out.pdf");
         let report = compress_pdf(&pdf, CompressOptions::from_preset(preset), &out).unwrap();
         assert_eq!(report.images_recompressed, 1);
@@ -74,7 +74,7 @@ fn scan_preset_refuses_signed_files() {
     let out = dir.join("out.pdf");
     let err = compress_pdf(
         &pdf,
-        CompressOptions::from_preset(CompressPreset::Scan),
+        CompressOptions::from_preset(CompressPreset::Smart),
         &out,
     );
     assert!(err.unwrap_err().to_string().contains("signed"));
@@ -98,4 +98,54 @@ fn media_files_are_not_sent_to_markitdown() {
     std::fs::write(&mp3, b"x").unwrap();
     let err = document_to_markdown(&mp3, &dir.join("a.md")).unwrap_err();
     assert!(err.to_string().contains(".mp3"));
+}
+
+#[test]
+fn transparent_pictures_shrink_and_stay_transparent() {
+    let dir = temp_dir("alpha");
+    let pdf = scan_pdf(&dir);
+    let mut doc = Document::load(&pdf).unwrap();
+    let levels: Vec<u8> = (0..1240u32 * 1754).map(|i| (i % 1240 / 5) as u8).collect();
+    let soft = doc.add_object(lopdf::Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 1240, "Height" => 1754,
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+        },
+        levels,
+    ));
+    let image = doc
+        .objects
+        .values_mut()
+        .filter_map(|o| o.as_stream_mut().ok())
+        .find(|s| {
+            s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image")
+                && s.dict.get(b"ColorSpace").and_then(Object::as_name).ok() != Some(b"DeviceGray")
+        })
+        .unwrap();
+    image.dict.set("SMask", soft);
+    doc.save(&pdf).unwrap();
+    let before = pixels(&pdf);
+    let out = dir.join("out.pdf");
+    let report = compress_pdf(
+        &pdf,
+        CompressOptions::from_preset(CompressPreset::SmartSmall),
+        &out,
+    )
+    .unwrap();
+    assert_eq!(report.images_recompressed, 1);
+    assert!(report.reduction_percent > 50.0, "{report:?}");
+    let after = pixels(&out);
+    let mean = |x: u32, img: &RgbImage| {
+        (0..img.height())
+            .map(|y| u64::from(img.get_pixel(x, y)[0]))
+            .sum::<u64>()
+            / u64::from(img.height())
+    };
+    // Nearly invisible on the left, solid on the right, as before
+    for x in [10, before.width() / 2, before.width() - 10] {
+        assert!(
+            mean(x, &before).abs_diff(mean(x, &after)) < 12,
+            "column {x}"
+        );
+    }
 }

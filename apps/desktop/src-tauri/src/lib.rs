@@ -10,6 +10,7 @@ mod default_app;
 mod macos;
 mod ocr_models;
 mod printing;
+mod claude_page;
 mod scanner;
 mod updater;
 mod word_engine;
@@ -2083,6 +2084,8 @@ pub fn run() {
             updater::cmd_check_for_updates,
             updater::cmd_download_and_install_update,
             updater::cmd_open_external_url,
+            claude_page::cmd_send_to_claude,
+            claude_page::cmd_check_claude_link,
             printing::cmd_list_printers,
             printing::cmd_print_pdf,
         ])

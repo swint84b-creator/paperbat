@@ -480,6 +480,9 @@ pub fn App() -> impl IntoView {
     let (recent_thumbs, set_recent_thumbs) = signal::<HashMap<String, String>>(HashMap::new());
     let (is_default_pdf_app, set_is_default_pdf_app) = signal(false);
     let (browser_guide_open, set_browser_guide_open) = signal(false);
+    let (claude_link_open, set_claude_link_open) = signal(false);
+    let (claude_link, set_claude_link) = signal(String::new());
+    let (claude_link_error, set_claude_link_error) = signal(String::new());
     let (recoverable_session, set_recoverable_session) =
         signal::<Vec<SavedSessionTab>>(load_saved_session());
     let (status, set_status) = signal(StatusMsg {
@@ -1647,6 +1650,10 @@ pub fn App() -> impl IntoView {
                             set_settings_open.set(false);
                             return;
                         }
+                        if claude_link_open.get_untracked() {
+                            set_claude_link_open.set(false);
+                            return;
+                        }
                         if browser_guide_open.get_untracked() {
                             set_browser_guide_open.set(false);
                             return;
@@ -1832,6 +1839,69 @@ pub fn App() -> impl IntoView {
         });
     });
 
+    let send_to_claude_cb = Callback::new(move |_: ()| {
+        let doc = last_doc_tab
+            .get_value()
+            .and_then(|last| {
+                tabs.with_untracked(|l| l.iter().find(|t| t.id == last.id).cloned())
+            })
+            .or_else(|| tabs.with_untracked(|l| l.last().cloned()));
+        let Some(tab) = doc else {
+            set_status.set(StatusMsg {
+                kind: StatusKind::Err,
+                text: i18n.t("claude.open_first", "Open a PDF first."),
+            });
+            return;
+        };
+        let Some(link) = storage_get(tauri_api::CLAUDE_LINK_KEY).filter(|l| !l.is_empty()) else {
+            set_claude_link_error.set(String::new());
+            set_claude_link_open.set(true);
+            return;
+        };
+        wasm_bindgen_futures::spawn_local(async move {
+            // The working file holds unsaved edits; the original path has the user's own name
+            match tauri_api::send_to_claude(&tab.meta.file_path, &tab.original_path, &link).await {
+                Ok(done) => set_status.set(StatusMsg {
+                    kind: StatusKind::Ok,
+                    text: if done.copied {
+                        i18n.t(
+                            "claude.paste_now",
+                            "PDF copied. Press Ctrl+V on the Claude page.",
+                        )
+                    } else {
+                        i18n.t(
+                            "claude.choose_file",
+                            "Your Claude page is open. Choose the PDF there.",
+                        )
+                    },
+                }),
+                Err(text) => set_status.set(StatusMsg {
+                    kind: StatusKind::Err,
+                    text,
+                }),
+            }
+        });
+    });
+
+    let save_claude_link = move || {
+        let typed = claude_link.get_untracked();
+        wasm_bindgen_futures::spawn_local(async move {
+            match tauri_api::check_claude_link(&typed).await {
+                Ok(link) => {
+                    storage_set(tauri_api::CLAUDE_LINK_KEY, &link);
+                    set_claude_link_open.set(false);
+                    if tabs.with_untracked(|l| !l.is_empty()) {
+                        send_to_claude_cb.run(());
+                    }
+                }
+                Err(_) => set_claude_link_error.set(i18n.t(
+                    "claude.bad_link",
+                    "That is not a Claude page link. It starts with https://claude.ai/",
+                )),
+            }
+        });
+    };
+
     let run_command = move |cmd: &str| {
         set_palette_open.set(false);
         match cmd {
@@ -1846,6 +1916,7 @@ pub fn App() -> impl IntoView {
             "scan_to_pdf" => scan_to_pdf_cb.run(()),
             "doc_to_md" => doc_to_md_cb.run(()),
             "md_to_pdf" => md_to_pdf_cb.run(()),
+            "send_to_claude" => send_to_claude_cb.run(()),
             "create_template" => set_active_tab_id.set("home".to_string()),
             "default_app" => set_default_app_cb.run(()),
             "load_lang" => {
@@ -2397,6 +2468,7 @@ pub fn App() -> impl IntoView {
                                 on_save=save_cb
                                 on_save_as=save_as_cb
                                 on_open_path=open_path_cb
+                                on_send_to_claude=send_to_claude_cb
                                 on_status=set_status_msg
                             />
                         }.into_any()
@@ -2954,6 +3026,41 @@ pub fn App() -> impl IntoView {
                                 />
                                 <span>{move || i18n.t("updates.auto_opt_in", "Check GitHub Releases on startup (off by default)")}</span>
                             </label>
+                        </div>
+                    </div>
+                </div>
+            </Show>
+
+            // Link to the user's own Claude page
+            <Show when=move || claude_link_open.get()>
+                <div class="modal-backdrop" on:click=move |_| set_claude_link_open.set(false)>
+                    <div class="modal" style="max-width:500px;width:92%" on:click=move |e| e.stop_propagation()>
+                        <div class="modal-header">
+                            <h3>{move || i18n.t("claude.title", "Connect your Claude page")}</h3>
+                            <button type="button" class="mini-btn" on:click=move |_| set_claude_link_open.set(false)>
+                                {svg_icon(IC_X, 15, "currentColor")}
+                            </button>
+                        </div>
+                        <p style="margin:0 0 10px;line-height:1.5">
+                            {move || i18n.t("claude.intro", "Paste the link of your PDF translator page. It is remembered on this computer only. PDFs you paste there are sent to Claude.")}
+                        </p>
+                        <input
+                            id="claude-link"
+                            type="text"
+                            class="input"
+                            style="width:100%"
+                            placeholder="https://claude.ai/..."
+                            prop:value=move || claude_link.get()
+                            on:input=move |ev| set_claude_link.set(event_target_value(&ev))
+                            on:keydown=move |ev| if ev.key() == "Enter" { save_claude_link() }
+                        />
+                        <Show when=move || !claude_link_error.get().is_empty()>
+                            <p class="status-err" role="alert" style="margin:8px 0 0">{move || claude_link_error.get()}</p>
+                        </Show>
+                        <div class="modal-actions">
+                            <button type="button" class="btn btn-primary" on:click=move |_| save_claude_link()>
+                                {move || i18n.t("claude.save", "Save and continue")}
+                            </button>
                         </div>
                     </div>
                 </div>
