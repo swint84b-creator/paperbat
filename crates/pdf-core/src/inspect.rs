@@ -183,9 +183,30 @@ pub struct SearchHit {
     pub page_number: u32,
     pub snippet: String,
     pub match_count: usize,
+    /// Position of every match; only filled in by [`locate_text`]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matches: Vec<SearchMatch>,
 }
 
+/// One place where the searched words stand.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchMatch {
+    /// Usually one box, more when the match runs over the end of a line
+    pub rects: Vec<crate::NormalizedRect>,
+    pub snippet: String,
+}
+
+/// Pages that contain `query`, ignoring case.
 pub fn search_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
+    search_pages(path, query, false)
+}
+
+/// As [`search_text`], with the position of every match for highlighting.
+pub fn locate_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
+    search_pages(path, query, true)
+}
+
+fn search_pages(path: &Path, query: &str, locate: bool) -> Result<Vec<SearchHit>> {
     let (q, _) = crate::rtl::normalize_for_rtl_search(query.trim());
     if q.is_empty() {
         return Ok(Vec::new());
@@ -208,6 +229,8 @@ pub fn search_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
             positioned
         };
         let (lower, byte_map) = crate::rtl::normalize_for_rtl_search(&page_text);
+        // Words may stand on either side of the end of a line
+        let lower = lower.replace('\n', " ");
         let count = lower.matches(&q).count();
         if count > 0 {
             let match_start = lower.find(&q).unwrap_or(0);
@@ -217,10 +240,15 @@ pub fn search_text(path: &Path, query: &str) -> Result<Vec<SearchHit>> {
             let start = page_text.floor_char_boundary(orig_match_start.saturating_sub(45));
             let end = page_text.ceil_char_boundary((orig_match_end + 65).min(page_text.len()));
             let snippet = page_text[start..end].replace(['\r', '\n'], " ");
+            let matches = match page_map.get(&p) {
+                Some(id) if locate => crate::locate::locate_on_page(&doc, *id, p, &q),
+                _ => Vec::new(),
+            };
             hits.push(SearchHit {
                 page_number: p,
                 snippet,
-                match_count: count,
+                match_count: count.max(matches.len()),
+                matches,
             });
         }
     }

@@ -261,6 +261,15 @@ pub struct SearchHit {
     pub page_number: u32,
     pub snippet: String,
     pub match_count: usize,
+    #[serde(default)]
+    pub matches: Vec<SearchMatch>,
+}
+
+/// One place where the searched words stand, with a box per line.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SearchMatch {
+    pub rects: Vec<NormalizedRect>,
+    pub snippet: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

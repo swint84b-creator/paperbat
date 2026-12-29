@@ -1709,6 +1709,17 @@ pub fn inspect_page_elements(path: &Path, page_1based: u32) -> Result<PageEditab
     Ok(content)
 }
 
+/// Visible text of a page of an open document, with its position.
+pub(crate) fn page_text_blocks(
+    doc: &Document,
+    page_id: ObjectId,
+    page_1based: u32,
+) -> Vec<EditableTextBlock> {
+    inspect_page_internal(doc, page_id, page_1based)
+        .map(|(content, _)| content.text_blocks)
+        .unwrap_or_default()
+}
+
 pub(crate) fn estimate_text_width(text: &str, size: f32, family: &str, is_bold: bool) -> f32 {
     text.chars()
         .map(|ch| fallback_char_width_em(ch, family, is_bold) / 1000.0 * size)

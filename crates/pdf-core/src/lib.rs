@@ -11,6 +11,7 @@ pub mod forms_bookmarks;
 pub mod inspect;
 pub mod layout;
 mod load;
+mod locate;
 pub mod markitdown;
 mod mrc;
 pub mod ocr;
@@ -122,7 +123,7 @@ pub use forms_bookmarks::{
     read_image_preview_png, split_pdf_by_bookmarks,
 };
 pub use inspect::{
-    PageInfo, PdfMetadata, SearchHit, extract_text, inspect_pdf, inspect_pdf_unlocked,
+    PageInfo, PdfMetadata, SearchHit, SearchMatch, extract_text, inspect_pdf, inspect_pdf_unlocked, locate_text,
     requires_password, search_text, unlock_pdf,
 };
 pub use markitdown::{MARKITDOWN_EXTENSIONS, document_to_markdown, find_markitdown};

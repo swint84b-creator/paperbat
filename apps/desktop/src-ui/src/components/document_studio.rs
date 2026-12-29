@@ -934,6 +934,25 @@ fn copy_to_clipboard(text: &str) -> bool {
     false
 }
 
+/// How many places a search stops at: every match, or the page as a whole when the words could
+/// not be located on it.
+fn search_stop_count(hits: &[SearchHit]) -> usize {
+    hits.iter().map(|h| h.matches.len().max(1)).sum()
+}
+
+/// The page (index in `hits`) and the match on it for a position in the whole search.
+fn search_stop(hits: &[SearchHit], pos: usize) -> Option<(usize, Option<usize>)> {
+    let mut left = pos;
+    for (i, hit) in hits.iter().enumerate() {
+        let here = hit.matches.len().max(1);
+        if left < here {
+            return Some((i, (!hit.matches.is_empty()).then_some(left)));
+        }
+        left -= here;
+    }
+    None
+}
+
 /// Next or previous position in a list, going round at either end.
 fn step_wrapped(pos: usize, total: usize, forward: bool) -> usize {
     if total == 0 {
@@ -2732,19 +2751,51 @@ pub fn DocumentStudio(
         }
     };
 
+    // Bring the marked words into view once their page is laid out.
+    let center_search_mark = move || {
+        let cb = wasm_bindgen::closure::Closure::once_into_js(move || {
+            let Some(viewer) = viewer_ref.try_get_untracked().flatten() else {
+                return;
+            };
+            let Some(mark) = web_sys::window()
+                .and_then(|w| w.document())
+                .and_then(|d| d.query_selector(".search-mark.current").ok().flatten())
+            else {
+                return;
+            };
+            let (v, m) = (viewer.get_bounding_client_rect(), mark.get_bounding_client_rect());
+            let _ = programmatic_scroll_until.try_set_value(js_sys::Date::now() + 250.0);
+            // Leave the page still when the words can be seen already
+            if m.top() < v.top() + 90.0 || m.bottom() > v.bottom() - 60.0 {
+                let shift = (m.top() + m.bottom()) / 2.0 - (v.top() + v.bottom()) / 2.0;
+                viewer.set_scroll_top(viewer.scroll_top() + shift.round() as i32);
+            }
+            if m.left() < v.left() + 10.0 || m.right() > v.right() - 10.0 {
+                let shift = (m.left() + m.right()) / 2.0 - (v.left() + v.right()) / 2.0;
+                viewer.set_scroll_left(viewer.scroll_left() + shift.round() as i32);
+            }
+        });
+        if let Some(win) = web_sys::window() {
+            let _ = win.request_animation_frame(cb.unchecked_ref());
+        }
+    };
     let show_search_hit = move |pos: usize| {
-        let Some(page) = search_hits.with_untracked(|h| h.get(pos).map(|h| h.page_number)) else {
+        let stop = search_hits.with_untracked(|h| search_stop(h, pos).map(|(i, _)| h[i].page_number));
+        let Some(page) = stop else {
             return;
         };
         set_search_pos.set(pos);
-        if let Some(idx) =
-            pages.with_untracked(|list| list.iter().position(|p| p.source_page == page))
-        {
-            scroll_to_page(idx);
+        let found =
+            pages.with_untracked(|list| list.iter().position(|p| p.source_page == page));
+        if let Some(idx) = found {
+            if active_index.get_untracked() != idx {
+                scroll_to_page(idx);
+            }
+            center_search_mark();
         }
     };
     let step_search = move |forward: bool| {
-        let total = search_hits.with_untracked(Vec::len);
+        let total = search_hits.with_untracked(|h| search_stop_count(h));
         if total > 0 {
             show_search_hit(step_wrapped(search_pos.get_untracked(), total, forward));
         }
@@ -3512,9 +3563,10 @@ pub fn DocumentStudio(
                         ));
                     }
                     set_search_hits.try_set(hits);
-                    set_search_pos.try_set(0);
                     set_searched_query.try_set(query);
                     set_search_nav_open.try_set(true);
+                    set_search_pos.try_set(0);
+                    center_search_mark();
                 }
                 Err(err) => on_status.run((StatusKind::Err, err)),
             }
@@ -5223,7 +5275,7 @@ pub fn DocumentStudio(
                                     <button
                                         type="button"
                                         class="mini-btn"
-                                        disabled=move || search_hits.with(|h| h.len() < 2)
+                                        disabled=move || search_hits.with(|h| search_stop_count(h) < 2)
                                         title=move || i18n.t("studio.search.previous", "Previous (Left arrow)")
                                         aria-label=move || i18n.t("studio.search.previous", "Previous (Left arrow)")
                                         on:click=move |_| step_search(false)
@@ -5233,11 +5285,11 @@ pub fn DocumentStudio(
                                     <strong>
                                         {move || {
                                             let pos = search_pos.get();
-                                            search_hits.with(|hits| match hits.get(pos) {
+                                            search_hits.with(|hits| match search_stop(hits, pos).map(|(i, _)| &hits[i]) {
                                                 Some(h) => format!(
                                                     "{} / {} · {}",
                                                     pos + 1,
-                                                    hits.len(),
+                                                    search_stop_count(hits),
                                                     i18n.tf("common.page_n", "Page {page}", &[("page", &h.page_number.to_string())]),
                                                 ),
                                                 None => i18n.tf(
@@ -5251,7 +5303,7 @@ pub fn DocumentStudio(
                                     <button
                                         type="button"
                                         class="mini-btn"
-                                        disabled=move || search_hits.with(|h| h.len() < 2)
+                                        disabled=move || search_hits.with(|h| search_stop_count(h) < 2)
                                         title=move || i18n.t("studio.search.next", "Next (Enter or Right arrow)")
                                         aria-label=move || i18n.t("studio.search.next", "Next (Enter or Right arrow)")
                                         on:click=move |_| step_search(true)
@@ -5281,7 +5333,10 @@ pub fn DocumentStudio(
                                     <p dir="auto">
                                         {move || {
                                             search_hits.with(|h| {
-                                                h.get(search_pos.get()).map(|h| format!("…{}…", h.snippet))
+                                                search_stop(h, search_pos.get()).map(|(i, m)| {
+                                                    let text = m.map_or(&h[i].snippet, |m| &h[i].matches[m].snippet);
+                                                    format!("…{text}…")
+                                                })
                                             })
                                         }}
                                     </p>
@@ -7274,6 +7329,28 @@ pub fn DocumentStudio(
                                                     }
                                                 }}
 
+                                                // Words found by the search, on every page
+                                                <Show when=move || search_nav_open.get() && rot_delta == 0>
+                                                    {move || {
+                                                        let pos = search_pos.get();
+                                                        search_hits.with(|hits| {
+                                                            let current = search_stop(hits, pos);
+                                                            let i = hits.iter().position(|h| h.page_number == src_page)?;
+                                                            let marks = hits[i].matches.iter().enumerate().flat_map(|(n, m)| {
+                                                                let class = if current == Some((i, Some(n))) { "search-mark current" } else { "search-mark" };
+                                                                m.rects.iter().map(move |r| {
+                                                                    let style = format!(
+                                                                        "left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%",
+                                                                        r.x * 100.0, r.y * 100.0, r.width * 100.0, r.height * 100.0,
+                                                                    );
+                                                                    view! { <div class=class style=style></div> }
+                                                                })
+                                                            }).collect_view();
+                                                            Some(view! { <div class="search-marks" aria-hidden="true">{marks}</div> })
+                                                        })
+                                                    }}
+                                                </Show>
+
                                                 // Active-page interactive overlays (text selection, edit boxes, draw, sign, etc.)
                                                 <Show when=is_active_page>
                                                     // Transparent 1:1 Aligned Selectable Text Layer
@@ -8544,7 +8621,10 @@ pub fn DocumentStudio(
                                                         type="button"
                                                         class="suggested-tile"
                                                         style="align-items:flex-start;text-align:left"
-                                                        on:click=move |_| show_search_hit(pos)
+                                                        on:click=move |_| {
+                                                            let first = search_hits.with_untracked(|h| search_stop_count(&h[..pos.min(h.len())]));
+                                                            show_search_hit(first);
+                                                        }
                                                     >
                                                         <strong>{move || i18n.tf("common.page_n_hits", "Page {page} ({count})", &[("page", &pnum.to_string()), ("count", &match_count.to_string())])}</strong>
                                                         <span dir="auto" style="font-size:11px;color:var(--text-muted);unicode-bidi:plaintext">{snip}</span>
@@ -9756,7 +9836,36 @@ mod zoom_anchor_tests {
 
 #[cfg(test)]
 mod search_nav_tests {
-    use super::step_wrapped;
+    use super::{search_stop, search_stop_count, step_wrapped};
+    use crate::tauri_api::{SearchHit, SearchMatch};
+
+    #[test]
+    fn search_stops_at_every_match_and_at_pages_without_positions() {
+        let hit = |page_number, n| SearchHit {
+            page_number,
+            snippet: String::new(),
+            match_count: 1,
+            matches: (0..n)
+                .map(|_| SearchMatch {
+                    rects: Vec::new(),
+                    snippet: String::new(),
+                })
+                .collect(),
+        };
+        let hits = [hit(2, 2), hit(5, 0), hit(9, 1)];
+        assert_eq!(search_stop_count(&hits), 4);
+        let stops: Vec<_> = (0..5).map(|p| search_stop(&hits, p)).collect();
+        assert_eq!(
+            stops,
+            [
+                Some((0, Some(0))),
+                Some((0, Some(1))),
+                Some((1, None)),
+                Some((2, Some(0))),
+                None
+            ]
+        );
+    }
 
     #[test]
     fn search_goes_round_at_both_ends() {

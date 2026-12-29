@@ -33,9 +33,9 @@ use pdf_core::{
     find_and_replace_text, images_to_pdf, insert_blank_page, insert_image_on_page,
     insert_pages_from_files, inspect_page_elements, inspect_pdf, inspect_pdf_unlocked,
     inspect_signatures, list_annotations, list_bookmarks, list_form_fields, list_system_fonts,
-    markdown_to_pdf, merge_pdfs, ocr_pdf_with_progress, ocr_status, parse_page_ranges, preflight_audit,
+    locate_text, markdown_to_pdf, merge_pdfs, ocr_pdf_with_progress, ocr_status, parse_page_ranges, preflight_audit,
     probe_insert_file, protect_pdf, read_image_preview_png, reorder_and_transform,
-    replace_pdf_image, sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
+    replace_pdf_image, sanitize_metadata, sign_pdf_with_certificate, split_pdf,
     split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
     update_annotation, update_metadata, write_identity_file,
 };
@@ -541,7 +541,7 @@ async fn cmd_extract_text(path: String, pages: Option<String>) -> Result<String,
 
 #[tauri::command]
 async fn cmd_search_text(path: String, query: String) -> Result<Vec<SearchHit>, String> {
-    tauri::async_runtime::spawn_blocking(move || search_text(&PathBuf::from(path), &query))
+    tauri::async_runtime::spawn_blocking(move || locate_text(&PathBuf::from(path), &query))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
