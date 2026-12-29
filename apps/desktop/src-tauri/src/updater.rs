@@ -18,6 +18,12 @@ const REPO_DOWNLOAD_BASE: &str = "https://github.com/TargetZero1/paperbat/releas
 #[cfg(not(target_os = "android"))]
 const REPO_API_TAG_BASE: &str = "https://api.github.com/repos/TargetZero1/paperbat/releases/tags/";
 
+/// Off in this modified build: the original project's releases lack its features, so installing
+/// one would remove them. To use your own releases, change the repository addresses above and set
+/// this to true.
+#[cfg(not(target_os = "android"))]
+const UPDATES_ENABLED: bool = false;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateInfo {
     pub current_version: String,
@@ -283,6 +289,19 @@ fn validate_external_url(raw: &str) -> Result<String, String> {
 #[tauri::command]
 pub async fn cmd_check_for_updates() -> Result<UpdateInfo, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
+    if !UPDATES_ENABLED {
+        return Ok(UpdateInfo {
+            current_version: current.clone(),
+            latest_version: current,
+            update_available: false,
+            release_url: REPO_RELEASES_LATEST.to_string(),
+            release_notes: String::new(),
+            asset_name: None,
+            asset_url: None,
+            install_mode: detect_install_mode().to_string(),
+            can_auto_install: false,
+        });
+    }
     let client = build_client()?;
 
     // Follow redirect on /releases/latest first so version checks avoid GitHub API rate limits.

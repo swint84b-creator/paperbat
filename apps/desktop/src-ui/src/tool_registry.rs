@@ -182,6 +182,14 @@ pub const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
                 icon: IC_FILE,
             },
             ToolDef {
+                id: "md_to_pdf",
+                label: "Markdown to PDF",
+                description: "Turn a Markdown file into a PDF with selectable text.",
+                color: "#22c55e",
+                keywords: &["markdown", "md", "create", "convert", "notes"],
+                icon: IC_FILE,
+            },
+            ToolDef {
                 id: "images_to_pdf",
                 label: "Images to PDF",
                 description: "Bundle multiple PNG or JPEG photos into a single clean PDF.",
@@ -254,6 +262,14 @@ pub const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
                 description: "Extract structured Markdown text ready for docs and notes.",
                 color: "#10b981",
                 keywords: &["markdown", "md", "notes", "obsidian", "export"],
+                icon: IC_EXPORT,
+            },
+            ToolDef {
+                id: "doc_to_md",
+                label: "Any Document to Markdown",
+                description: "Convert Word, PowerPoint, Excel, HTML or EPUB files with MarkItDown.",
+                color: "#0ea5e9",
+                keywords: &["markitdown", "markdown", "md", "word", "excel", "powerpoint", "epub"],
                 icon: IC_EXPORT,
             },
             ToolDef {
@@ -431,9 +447,9 @@ pub const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
             ToolDef {
                 id: "compress",
                 label: "Compress PDF",
-                description: "Reduce file size with fast, lossless, or balanced compression.",
+                description: "Reduce file size, with sharp text for scanned pages.",
                 color: "#f97316",
-                keywords: &["compress", "shrink", "optimize", "size", "reduce"],
+                keywords: &["compress", "shrink", "optimize", "size", "reduce", "scan"],
                 icon: IC_COMPRESS,
             },
             ToolDef {
@@ -629,8 +645,8 @@ mod tests {
             assert!(seen.insert(tool.id), "duplicate tool id {}", tool.id);
             assert_eq!(find_tool(tool.id).map(|found| found.id), Some(tool.id));
         }
-        assert_eq!(seen.len(), 39);
-        assert_eq!(tool_count(), 39);
+        assert_eq!(seen.len(), 41);
+        assert_eq!(tool_count(), 41);
         for pinned in DEFAULT_PINNED_TOOLS {
             assert!(find_tool(pinned).is_some(), "pinned tool {pinned} missing");
         }

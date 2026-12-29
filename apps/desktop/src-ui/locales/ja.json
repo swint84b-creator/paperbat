@@ -1014,5 +1014,14 @@
   "settings.word_external_engine_hint": "既定ではオフです。オンにすると Word から PDF ツールがインストール済みの LibreOffice または Microsoft Word を使い、どのエンジンが動いたか知らせます。それ以外は内蔵コンバーターを使います。",
   "status.created_word_pdf_external": "{engine} を使って Word 文書から {pages} ページの PDF を作成しました",
   "status.word_engine_fallback": "（内蔵エンジンを使用: {reason}）",
-  "status.current": "{name} ({pages}ページ · {size})"
+  "status.current": "{name} ({pages}ページ · {size})",
+  "studio.compress.scan": "Scan (sharp text, 150 dpi paper)",
+  "studio.compress.scan_small": "Scan, smallest (sharp text, 100 dpi paper)",
+  "tools.doc_to_md.label": "Any Document to Markdown",
+  "tools.doc_to_md.desc": "Convert Word, PowerPoint, Excel, HTML or EPUB files with MarkItDown.",
+  "tools.md_to_pdf.label": "Markdown to PDF",
+  "tools.md_to_pdf.desc": "Turn a Markdown file into a PDF with selectable text.",
+  "status.converting": "Converting…",
+  "status.doc_to_md": "Wrote {chars} characters of Markdown -> {out}",
+  "status.md_to_pdf": "Created {pages}-page PDF -> {out}"
 }

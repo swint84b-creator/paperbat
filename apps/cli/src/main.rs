@@ -9,14 +9,14 @@ use pdf_core::{
     SignatureExtractOptions, SigningIdentity, SigningTime, TemplateKind, add_header_footer_bates,
     add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
     add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_identity_pkcs12,
-    create_sample_pdf, create_template_pdf_localized, crop_pages, docx_to_pdf,
-    export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
+    create_sample_pdf, create_template_pdf_localized, crop_pages, document_to_markdown,
+    docx_to_pdf, export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
     extract_signature_image, extract_text, fill_form_fields, images_to_pdf, insert_blank_page,
     insert_file_pages_after, insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks,
-    list_form_fields, merge_pdfs, ocr_pdf_with_options, ocr_status_with_models_dir,
-    parse_page_ranges, preflight_audit, protect_pdf_with_permissions, reorder_and_transform,
-    rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
-    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    list_form_fields, markdown_to_pdf, merge_pdfs, ocr_pdf_with_options,
+    ocr_status_with_models_dir, parse_page_ranges, preflight_audit, protect_pdf_with_permissions,
+    reorder_and_transform, rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate,
+    split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
     write_identity_file,
 };
 use pdf_core::{DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrRunOptions, RECOGNITION_MODEL_FILE};
@@ -40,6 +40,10 @@ enum CliPreset {
     Light,
     Balanced,
     Extreme,
+    /// Scans: sharp text layer, paper and photos at 150 dpi
+    Scan,
+    /// Scans: as `scan`, with paper and photos at 100 dpi
+    ScanSmall,
 }
 
 impl From<CliPreset> for CompressPreset {
@@ -48,6 +52,8 @@ impl From<CliPreset> for CompressPreset {
             CliPreset::Light => CompressPreset::Light,
             CliPreset::Balanced => CompressPreset::Balanced,
             CliPreset::Extreme => CompressPreset::Extreme,
+            CliPreset::Scan => CompressPreset::Scan,
+            CliPreset::ScanSmall => CompressPreset::ScanSmall,
         }
     }
 }
@@ -281,6 +287,18 @@ enum Commands {
     },
     /// Export a PDF to clean Markdown (.md)
     ExportMd {
+        input: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Convert a document (Word, PowerPoint, Excel, HTML, EPUB, PDF...) to Markdown with MarkItDown
+    ToMd {
+        input: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Convert a Markdown file (.md) into a PDF
+    FromMd {
         input: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
@@ -1096,6 +1114,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Commands::ExportMd { input, output } => {
             let pages = export_to_markdown(&input, &output)?;
             println!("Exported {pages} pages to Markdown -> {}", output.display());
+        }
+        Commands::ToMd { input, output } => {
+            let chars = document_to_markdown(&input, &output)?;
+            println!(
+                "Wrote {chars} characters of Markdown -> {}",
+                output.display()
+            );
+        }
+        Commands::FromMd { input, output } => {
+            let pages = markdown_to_pdf(&input, &output)?;
+            println!("Created {pages}-page PDF -> {}", output.display());
         }
         Commands::ExportHtml { input, output } => {
             let pages = export_to_html(&input, &output)?;

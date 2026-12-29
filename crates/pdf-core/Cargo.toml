@@ -24,6 +24,10 @@ p384 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
 pkcs8 = { version = "0.11", features = ["encryption", "getrandom"] }
 p12-keystore = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Layered scan compression and Markdown input
+fax = "0.3"
+jpeg-encoder = "0.7"
+pulldown-cmark = { version = "0.13", default-features = false }
 unicode-bidi.workspace = true
 unicode-normalization.workspace = true
 ocrs = { version = "0.14", default-features = false, features = ["onnx"], optional = true }

@@ -5628,6 +5628,8 @@ pub fn DocumentStudio(
                                             <option value="light">{move || i18n.t("studio.compress.light", "Light (85% JPEG, 2400px)")}</option>
                                             <option value="balanced">{move || i18n.t("studio.compress.balanced", "Balanced (68% JPEG, 1600px)")}</option>
                                             <option value="extreme">{move || i18n.t("studio.compress.extreme", "Extreme (45% JPEG, 1100px)")}</option>
+                                            <option value="scan">{move || i18n.t("studio.compress.scan", "Scan (sharp text, 150 dpi paper)")}</option>
+                                            <option value="scan-small">{move || i18n.t("studio.compress.scan_small", "Scan, smallest (sharp text, 100 dpi paper)")}</option>
                                         </select>
                                     </div>
                                     <button

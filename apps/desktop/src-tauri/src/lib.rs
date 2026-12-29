@@ -26,13 +26,13 @@ use pdf_core::{
     add_freehand_ink, add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp,
     add_sticky_note, add_text_annotation_rich, add_watermark, burst_pdf, compare_pdfs,
     compress_pdf, create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized,
-    crop_page_to_rect, crop_pages, delete_annotation, delete_pdf_image, docx_to_pdf,
+    crop_page_to_rect, crop_pages, delete_annotation, delete_pdf_image, document_to_markdown, docx_to_pdf,
     edit_text_block_styled, export_pages_to_images, export_to_docx, export_to_html,
     export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
     find_and_replace_text, images_to_pdf, insert_blank_page, insert_image_on_page,
     insert_pages_from_files, inspect_page_elements, inspect_pdf, inspect_pdf_unlocked,
     inspect_signatures, list_annotations, list_bookmarks, list_form_fields, list_system_fonts,
-    merge_pdfs, ocr_pdf_with_progress, ocr_status, parse_page_ranges, preflight_audit,
+    markdown_to_pdf, merge_pdfs, ocr_pdf_with_progress, ocr_status, parse_page_ranges, preflight_audit,
     probe_insert_file, protect_pdf, read_image_preview_png, reorder_and_transform,
     replace_pdf_image, sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
     split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
@@ -1240,6 +1240,26 @@ async fn cmd_export_markdown(input: String, output: String) -> Result<usize, Str
 }
 
 #[tauri::command]
+async fn cmd_document_to_markdown(input: String, output: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        document_to_markdown(&PathBuf::from(input), &PathBuf::from(output))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_markdown_to_pdf(input: String, output: String) -> Result<u32, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        markdown_to_pdf(&PathBuf::from(input), &PathBuf::from(output))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn cmd_export_html(input: String, output: String) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         export_to_html(&PathBuf::from(input), &PathBuf::from(output))
@@ -2033,6 +2053,8 @@ pub fn run() {
             cmd_export_images,
             cmd_export_docx,
             cmd_export_markdown,
+            cmd_document_to_markdown,
+            cmd_markdown_to_pdf,
             cmd_export_html,
             cmd_list_bookmarks,
             cmd_list_form_fields,

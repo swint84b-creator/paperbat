@@ -894,6 +894,77 @@ pub fn App() -> impl IntoView {
         });
     });
 
+    let doc_to_md_cb = Callback::new(move |_: ()| {
+        wasm_bindgen_futures::spawn_local(async move {
+            let Some(path) = tauri_api::pick_markitdown_source().await else {
+                return;
+            };
+            let file = path.rsplit(['/', '\\']).next().unwrap_or("document");
+            let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+            let Some(out) =
+                tauri_api::pick_save_with_ext(&format!("{stem}.md"), "Markdown", "md").await
+            else {
+                return;
+            };
+            set_status.set(StatusMsg {
+                kind: StatusKind::Ok,
+                text: i18n.t("status.converting", "Converting…"),
+            });
+            match tauri_api::document_to_markdown(&path, &out).await {
+                Ok(n) => {
+                    set_status.set(StatusMsg {
+                        kind: StatusKind::Ok,
+                        text: i18n.tf(
+                            "status.doc_to_md",
+                            "Wrote {chars} characters of Markdown -> {out}",
+                            &[("chars", &n.to_string()), ("out", &out)],
+                        ),
+                    });
+                }
+                Err(err) => set_status.set(StatusMsg {
+                    kind: StatusKind::Err,
+                    text: err,
+                }),
+            }
+        });
+    });
+
+    let md_to_pdf_cb = Callback::new(move |_: ()| {
+        wasm_bindgen_futures::spawn_local(async move {
+            let Some(path) = tauri_api::pick_markdown_file().await else {
+                return;
+            };
+            let file = path.rsplit(['/', '\\']).next().unwrap_or("document");
+            let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+            let Some(out) =
+                tauri_api::pick_save_with_ext(&format!("{stem}.pdf"), "PDF Documents", "pdf").await
+            else {
+                return;
+            };
+            set_status.set(StatusMsg {
+                kind: StatusKind::Ok,
+                text: i18n.t("status.converting", "Converting…"),
+            });
+            match tauri_api::markdown_to_pdf(&path, &out).await {
+                Ok(n) => {
+                    set_status.set(StatusMsg {
+                        kind: StatusKind::Ok,
+                        text: i18n.tf(
+                            "status.md_to_pdf",
+                            "Created {pages}-page PDF -> {out}",
+                            &[("pages", &n.to_string()), ("out", &out)],
+                        ),
+                    });
+                    open_path_with_tool(out, None);
+                }
+                Err(err) => set_status.set(StatusMsg {
+                    kind: StatusKind::Err,
+                    text: err,
+                }),
+            }
+        });
+    });
+
     let scan_to_pdf_cb = Callback::new(move |_: ()| {
         set_status.set(StatusMsg {
             kind: StatusKind::Idle,
@@ -1773,6 +1844,8 @@ pub fn App() -> impl IntoView {
             "images_to_pdf" => images_to_pdf_cb.run(()),
             "word_to_pdf" => word_to_pdf_cb.run(()),
             "scan_to_pdf" => scan_to_pdf_cb.run(()),
+            "doc_to_md" => doc_to_md_cb.run(()),
+            "md_to_pdf" => md_to_pdf_cb.run(()),
             "create_template" => set_active_tab_id.set("home".to_string()),
             "default_app" => set_default_app_cb.run(()),
             "load_lang" => {

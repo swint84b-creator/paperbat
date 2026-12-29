@@ -440,13 +440,13 @@ fn tool_definitions_part1() -> Value {
             },
             {
                 "name": "pdf_compress",
-                "description": "Compress a PDF using light, balanced, or extreme image/stream compression.",
+                "description": "Compress a PDF using light, balanced, or extreme image/stream compression, or scan / scan-small for scanned pages (separate sharp text and paper layers).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "input": { "type": "string" },
                         "output": { "type": "string" },
-                        "preset": { "type": "string", "enum": ["light", "balanced", "extreme"], "default": "balanced" }
+                        "preset": { "type": "string", "enum": ["light", "balanced", "extreme", "scan", "scan-small"], "default": "balanced" }
                     },
                     "required": ["input", "output"]
                 }
@@ -1481,6 +1481,8 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
             {
                 "light" => CompressPreset::Light,
                 "extreme" => CompressPreset::Extreme,
+                "scan" => CompressPreset::Scan,
+                "scan-small" => CompressPreset::ScanSmall,
                 _ => CompressPreset::Balanced,
             };
             let report = compress_pdf(&input, CompressOptions::from_preset(preset), &output)

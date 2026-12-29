@@ -15,6 +15,11 @@ pub enum CompressPreset {
     Light,
     Balanced,
     Extreme,
+    /// Layered scan compression: sharp text, paper and photos at 150 dpi
+    Scan,
+    /// Layered scan compression with paper and photos at 100 dpi
+    #[serde(rename = "scan-small")]
+    ScanSmall,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -23,6 +28,17 @@ pub struct CompressOptions {
     pub jpeg_quality: u8,
     /// Downsample embedded images whose longest side exceeds this many pixels (None = keep dimensions)
     pub max_image_dim: Option<u32>,
+    /// Split scanned pages into text and paper layers instead (see [`crate::mrc`])
+    #[serde(default)]
+    pub scan_layers: Option<ScanDetail>,
+}
+
+/// How much detail layered scan compression keeps in the paper and photos.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScanDetail {
+    Standard,
+    Small,
 }
 
 impl CompressOptions {
@@ -31,14 +47,27 @@ impl CompressOptions {
             CompressPreset::Light => Self {
                 jpeg_quality: 85,
                 max_image_dim: Some(2400),
+                scan_layers: None,
             },
             CompressPreset::Balanced => Self {
                 jpeg_quality: 68,
                 max_image_dim: Some(1600),
+                scan_layers: None,
             },
             CompressPreset::Extreme => Self {
                 jpeg_quality: 45,
                 max_image_dim: Some(1100),
+                scan_layers: None,
+            },
+            CompressPreset::Scan => Self {
+                jpeg_quality: 70,
+                max_image_dim: None,
+                scan_layers: Some(ScanDetail::Standard),
+            },
+            CompressPreset::ScanSmall => Self {
+                jpeg_quality: 50,
+                max_image_dim: None,
+                scan_layers: Some(ScanDetail::Small),
             },
         }
     }
@@ -184,6 +213,15 @@ fn try_recompress_image_stream(
     true
 }
 
+fn is_signed(doc: &lopdf::Document) -> bool {
+    let form = doc.catalog().ok().and_then(|c| c.get(b"AcroForm").ok());
+    form.and_then(|f| doc.dereference(f).ok())
+        .and_then(|(_, f)| f.as_dict().ok())
+        .and_then(|f| f.get(b"SigFlags").ok())
+        .and_then(|f| f.as_i64().ok())
+        .is_some_and(|flags| flags & 1 != 0)
+}
+
 pub fn compress_pdf(
     input: &Path,
     options: CompressOptions,
@@ -193,7 +231,30 @@ pub fn compress_pdf(
     let mut doc = crate::load::document(input)?;
 
     let mut images_recompressed = 0u32;
-    let object_ids: Vec<ObjectId> = doc.objects.keys().copied().collect();
+    let object_ids: Vec<ObjectId> = if let Some(detail) = options.scan_layers {
+        // Rewriting the file breaks signatures, so say so instead of doing it silently.
+        if is_signed(&doc) {
+            return Err(crate::PdfError::InvalidInput(
+                "This PDF is digitally signed. Compressing it would break the signature.".into(),
+            ));
+        }
+        let (paper_dpi, ink_dpi, ink_quality) = match detail {
+            ScanDetail::Standard => (150.0, 50.0, 70),
+            ScanDetail::Small => (100.0, 40.0, 55),
+        };
+        images_recompressed = crate::mrc::compress_scans(
+            &mut doc,
+            crate::mrc::LayerSettings {
+                paper_dpi,
+                paper_quality: options.jpeg_quality.clamp(25, 95),
+                ink_dpi,
+                ink_quality,
+            },
+        );
+        Vec::new()
+    } else {
+        doc.objects.keys().copied().collect()
+    };
     for id in object_ids {
         if let Ok(Object::Stream(stream)) = doc.get_object_mut(id)
             && try_recompress_image_stream(stream, options.jpeg_quality, options.max_image_dim)
@@ -208,7 +269,15 @@ pub fn compress_pdf(
 
     // Use PDF 1.5+ modern compressed object/xref streams for maximum structural savings
     let mut bytes = Vec::new();
-    if doc.save_modern(&mut bytes).is_err() {
+    let saved = doc.save_modern(&mut bytes);
+    if options.scan_layers.is_some() && saved.is_ok() && bytes.len() as u64 >= original_bytes {
+        // Already as small as it gets: hand back the original
+        let original = std::fs::read(input)?;
+        images_recompressed = 0;
+        crate::write_atomic(output, |file| {
+            Ok(std::io::Write::write_all(file, &original)?)
+        })?;
+    } else if saved.is_err() {
         crate::save_doc_atomic(&mut doc, output)?;
     } else {
         crate::write_atomic(output, |file| Ok(std::io::Write::write_all(file, &bytes)?))?;

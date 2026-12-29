@@ -11,18 +11,20 @@ pub mod forms_bookmarks;
 pub mod inspect;
 pub mod layout;
 mod load;
+pub mod markitdown;
+mod mrc;
 pub mod ocr;
 pub mod ocr_ppocr;
 pub mod organize;
 mod page;
 pub mod pro_tools;
-mod template_strings;
 pub mod protect;
 pub mod redact;
 pub mod render;
 pub mod rtl;
 pub mod sign;
 pub mod signature_image;
+mod template_strings;
 
 use thiserror::Error;
 
@@ -105,8 +107,8 @@ pub use cert_sign::{
     AppearanceLabels, CertSignOptions, NewIdentity, SigningIdentity, SigningIdentityInfo,
     SigningTime, create_identity_pkcs12, sign_pdf_with_certificate, write_identity_file,
 };
-pub use compress::{CompressOptions, CompressPreset, CompressionReport, compress_pdf};
-pub use convert::{create_sample_pdf, docx_to_pdf, images_to_pdf};
+pub use compress::{CompressOptions, CompressPreset, CompressionReport, ScanDetail, compress_pdf};
+pub use convert::{create_sample_pdf, docx_to_pdf, images_to_pdf, markdown_to_pdf};
 pub use edit_in_place::{
     EditableImageBlock, EditableTextBlock, PageEditableContent, TextEditStyle, delete_pdf_image,
     edit_text_block_in_place, edit_text_block_styled, find_and_replace_text, inspect_page_elements,
@@ -123,6 +125,7 @@ pub use inspect::{
     PageInfo, PdfMetadata, SearchHit, extract_text, inspect_pdf, inspect_pdf_unlocked,
     requires_password, search_text, unlock_pdf,
 };
+pub use markitdown::{MARKITDOWN_EXTENSIONS, document_to_markdown, find_markitdown};
 #[cfg(feature = "ocr")]
 pub use ocr::OcrsEngine;
 pub use ocr::{
@@ -149,8 +152,9 @@ pub use organize::{
 pub use pro_tools::{
     CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,
     TemplateKind, add_freehand_ink, add_header_footer_bates, add_sticky_note, compare_pdfs,
-    create_template_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages, delete_annotation, list_annotations,
-    sanitize_metadata, summarize_pdf, update_annotation, update_metadata,
+    create_template_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages,
+    delete_annotation, list_annotations, sanitize_metadata, summarize_pdf, update_annotation,
+    update_metadata,
 };
 pub use protect::{ProtectPermissions, protect_pdf, protect_pdf_with_permissions};
 pub use redact::add_redact_rect;

@@ -1014,5 +1014,14 @@
   "settings.word_external_engine_hint": "به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، ابزار Word به PDF از LibreOffice یا Microsoft Word نصب‌شده استفاده می‌کند و می‌گوید کدام موتور اجرا شد. در غیر این صورت مبدل داخلی به کار می‌رود.",
   "status.created_word_pdf_external": "PDF ‏{pages} صفحه‌ای از سند Word با {engine} ساخته شد",
   "status.word_engine_fallback": " (موتور داخلی استفاده شد: {reason})",
-  "status.current": "{name} ({pages} صفحه · {size})"
+  "status.current": "{name} ({pages} صفحه · {size})",
+  "studio.compress.scan": "Scan (sharp text, 150 dpi paper)",
+  "studio.compress.scan_small": "Scan, smallest (sharp text, 100 dpi paper)",
+  "tools.doc_to_md.label": "Any Document to Markdown",
+  "tools.doc_to_md.desc": "Convert Word, PowerPoint, Excel, HTML or EPUB files with MarkItDown.",
+  "tools.md_to_pdf.label": "Markdown to PDF",
+  "tools.md_to_pdf.desc": "Turn a Markdown file into a PDF with selectable text.",
+  "status.converting": "Converting…",
+  "status.doc_to_md": "Wrote {chars} characters of Markdown -> {out}",
+  "status.md_to_pdf": "Created {pages}-page PDF -> {out}"
 }

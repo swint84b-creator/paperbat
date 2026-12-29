@@ -537,6 +537,34 @@ pub async fn pick_single_image() -> Option<String> {
 }
 
 /// Pick one or more files whose pages can be inserted (PDF, Word, image).
+async fn pick_one(name: &str, extensions: &[&str]) -> Option<String> {
+    let args = serde_json::json!({
+        "options": {
+            "multiple": false,
+            "directory": false,
+            "filters": [{ "name": name, "extensions": extensions }]
+        }
+    });
+    let val: serde_json::Value = tauri_invoke("plugin:dialog|open", &args).await.ok()?;
+    normalize_selected_path(val.as_str()?.to_string()).await
+}
+
+/// Files MarkItDown converts offline; keep in step with `pdf_core::MARKITDOWN_EXTENSIONS`.
+pub async fn pick_markitdown_source() -> Option<String> {
+    pick_one(
+        "Documents",
+        &[
+            "docx", "pptx", "xlsx", "xls", "pdf", "csv", "html", "htm", "epub", "ipynb", "msg",
+            "json", "xml",
+        ],
+    )
+    .await
+}
+
+pub async fn pick_markdown_file() -> Option<String> {
+    pick_one("Markdown", &["md", "markdown"]).await
+}
+
 pub async fn pick_insertable_files() -> Vec<String> {
     let args = serde_json::json!({
         "options": {
@@ -1349,6 +1377,22 @@ pub async fn export_docx(input: &str, output: &str) -> Result<u32, String> {
 pub async fn export_markdown(input: &str, output: &str) -> Result<u32, String> {
     tauri_invoke(
         "cmd_export_markdown",
+        &serde_json::json!({ "input": input, "output": output }),
+    )
+    .await
+}
+
+pub async fn document_to_markdown(input: &str, output: &str) -> Result<u32, String> {
+    tauri_invoke(
+        "cmd_document_to_markdown",
+        &serde_json::json!({ "input": input, "output": output }),
+    )
+    .await
+}
+
+pub async fn markdown_to_pdf(input: &str, output: &str) -> Result<u32, String> {
+    tauri_invoke(
+        "cmd_markdown_to_pdf",
         &serde_json::json!({ "input": input, "output": output }),
     )
     .await

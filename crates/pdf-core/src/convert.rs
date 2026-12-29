@@ -1069,6 +1069,80 @@ struct DocxRenderer {
 }
 
 impl DocxRenderer {
+    /// An empty document; `page` is width, height, then top, bottom, left and right margins.
+    fn with_page(page: (f32, f32, f32, f32, f32, f32)) -> Self {
+        let (page_w, page_h, margin_top, margin_bottom, margin_left, margin_right) = page;
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let mut base_fonts = std::collections::BTreeMap::new();
+        for (key, base) in [
+            ("F1", "Helvetica"),
+            ("F2", "Helvetica-Bold"),
+            ("F3", "Helvetica-Oblique"),
+            ("F4", "Helvetica-BoldOblique"),
+        ] {
+            let id = doc.add_object(dictionary! {
+                "Type" => "Font",
+                "Subtype" => "Type1",
+                "BaseFont" => base, "Encoding" => "WinAnsiEncoding",
+            });
+            base_fonts.insert(key.to_string(), id);
+        }
+
+        let mut renderer = Self {
+            doc,
+            pages_id,
+            page_w,
+            page_h,
+            margin_top,
+            margin_bottom,
+            margin_left,
+            margin_right,
+            pages: Vec::new(),
+            y: page_h - margin_top,
+            base_fonts,
+            unicode_cache: std::collections::HashMap::new(),
+            image_cache: std::collections::HashMap::new(),
+            media: std::collections::HashMap::new(),
+            rels: std::collections::HashMap::new(),
+            numbering: DocxNumbering::new(),
+            counters: std::collections::HashMap::new(),
+        };
+        renderer.new_page();
+        renderer
+    }
+
+    fn render_blocks(&mut self, blocks: &[DocxBlock], empty_note: &str) {
+        let has_content = blocks.iter().any(|b| match b {
+            DocxBlock::Paragraph(p) => !p.words.is_empty() || !p.images.is_empty(),
+            DocxBlock::Table(t) => !t.rows.is_empty(),
+        });
+        if !has_content {
+            let empty = DocxParagraph {
+                words: empty_note
+                    .split_whitespace()
+                    .map(|t| DocxWord {
+                        text: t.to_string(),
+                        bold: false,
+                        italic: false,
+                        size: 11.0,
+                        color: None,
+                    })
+                    .collect(),
+                line_spacing: 1.0,
+                ..Default::default()
+            };
+            self.render_paragraph(&empty);
+        } else {
+            for block in blocks {
+                match block {
+                    DocxBlock::Paragraph(para) => self.render_paragraph(para),
+                    DocxBlock::Table(table) => self.render_table(table),
+                }
+            }
+        }
+    }
+
     fn content_width(&self) -> f32 {
         self.page_w - self.margin_left - self.margin_right
     }
@@ -1801,7 +1875,10 @@ fn read_docx_entry(
     use std::io::Read;
     let entry = archive.by_name(name).ok()?;
     let mut buf = Vec::new();
-    entry.take(cap.saturating_add(1)).read_to_end(&mut buf).ok()?;
+    entry
+        .take(cap.saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
     if (buf.len() as u64) > cap {
         return None;
     }
@@ -1853,75 +1930,300 @@ pub fn docx_to_pdf(input: &Path, output: &Path) -> Result<u32> {
         }
     }
 
-    let (page_w, page_h, margin_top, margin_bottom, margin_left, margin_right) =
-        parse_docx_section(&document_xml);
+    let section = parse_docx_section(&document_xml);
     let blocks = parse_docx_blocks(&document_xml, &styles);
 
-    let mut doc = Document::with_version("1.7");
-    let pages_id = doc.new_object_id();
-    let mut base_fonts = std::collections::BTreeMap::new();
-    for (key, base) in [
-        ("F1", "Helvetica"),
-        ("F2", "Helvetica-Bold"),
-        ("F3", "Helvetica-Oblique"),
-        ("F4", "Helvetica-BoldOblique"),
-    ] {
-        let id = doc.add_object(dictionary! {
-            "Type" => "Font",
-            "Subtype" => "Type1",
-            "BaseFont" => base, "Encoding" => "WinAnsiEncoding",
-        });
-        base_fonts.insert(key.to_string(), id);
-    }
+    let mut renderer = DocxRenderer::with_page(section);
+    renderer.media = media;
+    renderer.rels = rels;
+    renderer.numbering = numbering;
+    renderer.render_blocks(&blocks, "(Empty Word document)");
+    renderer.finish(input, output)
+}
 
-    let mut renderer = DocxRenderer {
-        doc,
-        pages_id,
-        page_w,
-        page_h,
-        margin_top,
-        margin_bottom,
-        margin_left,
-        margin_right,
-        pages: Vec::new(),
-        y: page_h - margin_top,
-        base_fonts,
-        unicode_cache: std::collections::HashMap::new(),
-        image_cache: std::collections::HashMap::new(),
-        media,
-        rels,
-        numbering,
-        counters: std::collections::HashMap::new(),
-    };
-    renderer.new_page();
+// ------------------------------------------------------------------ Markdown
 
-    let has_content = blocks.iter().any(|b| match b {
-        DocxBlock::Paragraph(p) => !p.words.is_empty() || !p.images.is_empty(),
-        DocxBlock::Table(t) => !t.rows.is_empty(),
-    });
-    if !has_content {
-        let empty = DocxParagraph {
-            words: ["(Empty", "Word", "document)"]
-                .into_iter()
-                .map(|t| DocxWord {
-                    text: t.to_string(),
-                    bold: false,
-                    italic: false,
-                    size: 11.0,
-                    color: None,
-                })
-                .collect(),
-            line_spacing: 1.0,
-            ..Default::default()
+/// Largest Markdown file accepted.
+const MAX_MARKDOWN_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Collects Markdown events into the blocks that the Word renderer lays out.
+#[derive(Default)]
+struct MarkdownBuilder {
+    blocks: Vec<DocxBlock>,
+    para: DocxParagraph,
+    /// The next text continues the last word ("**bold**," is one word).
+    glued: bool,
+    bold: u32,
+    italic: u32,
+    heading: Option<u8>,
+    quotes: u32,
+    code_block: bool,
+    /// Numbering id of each open list.
+    lists: Vec<u32>,
+    /// An item has started and its marker is not drawn yet.
+    item_pending: bool,
+    numbering: DocxNumbering,
+    counters: std::collections::HashMap<(u32, u8), u32>,
+    table: Option<DocxTable>,
+    header_row: bool,
+}
+
+impl MarkdownBuilder {
+    fn text(&mut self, text: &str) {
+        let size = if self.table.is_some() {
+            9.5
+        } else {
+            self.heading.map(heading_size).unwrap_or(10.5)
         };
-        renderer.render_paragraph(&empty);
-    } else {
-        for block in &blocks {
-            match block {
-                DocxBlock::Paragraph(para) => renderer.render_paragraph(para),
-                DocxBlock::Table(table) => renderer.render_table(table),
+        let bold = self.bold > 0 || self.heading.is_some() || self.header_row;
+        let starts_glued = self.glued && !text.starts_with(char::is_whitespace);
+        for (i, word) in text.split_whitespace().enumerate() {
+            if i == 0
+                && starts_glued
+                && let Some(last) = self.para.words.last_mut()
+            {
+                last.text.push_str(word);
+                continue;
             }
+            self.para.words.push(DocxWord {
+                text: word.to_string(),
+                bold,
+                italic: self.italic > 0,
+                size,
+                color: None,
+            });
+        }
+        if !text.is_empty() {
+            self.glued = !text.ends_with(char::is_whitespace);
         }
     }
+
+    fn take_paragraph(&mut self) -> DocxParagraph {
+        let mut para = std::mem::take(&mut self.para);
+        self.glued = false;
+        let joined: Vec<&str> = para.words.iter().map(|w| w.text.as_str()).collect();
+        para.rtl = crate::rtl::is_rtl_dominant(&joined.join(" "));
+        para.line_spacing = 1.0;
+        para.heading = self.heading;
+        para
+    }
+
+    fn end_paragraph(&mut self) {
+        let mut para = self.take_paragraph();
+        if para.words.is_empty() {
+            return;
+        }
+        para.indent_left += self.quotes as f32 * 18.0;
+        if let Some(id) = self.lists.last() {
+            let level = (self.lists.len() - 1).min(8) as u8;
+            if std::mem::take(&mut self.item_pending) {
+                para.list = Some((*id, level));
+                para.space_after = 2.0;
+            } else {
+                // A further paragraph of the same item lines up with its text
+                para.indent_left += 18.0 + f32::from(level) * 18.0;
+            }
+        }
+        self.blocks.push(DocxBlock::Paragraph(para));
+    }
+
+    fn code_lines(&mut self, code: &str) {
+        for line in code.lines() {
+            let indent: usize = line
+                .chars()
+                .take_while(|c| c.is_whitespace())
+                .map(|c| if c == '\t' { 4 } else { 1 })
+                .sum();
+            self.glued = false;
+            self.text(line);
+            self.para.indent_left = 12.0 + indent.min(40) as f32 * 5.0;
+            self.para.space_after = 0.5;
+            self.end_paragraph();
+        }
+    }
+
+    fn open_list(&mut self, first: Option<u64>) {
+        self.end_paragraph();
+        let id = self.numbering.len() as u32 + 1;
+        let level = self.lists.len().min(8) as u8;
+        let marker = match first {
+            Some(_) => ("decimal".to_string(), format!("%{}.", level + 1)),
+            None if level == 0 => ("bullet".to_string(), "\u{2022}".to_string()),
+            None => ("bullet".to_string(), "\u{2013}".to_string()),
+        };
+        if let Some(n) = first {
+            let before = u32::try_from(n.saturating_sub(1)).unwrap_or(0);
+            self.counters.insert((id, level), before);
+        }
+        self.numbering
+            .insert(id, std::collections::HashMap::from([(level, marker)]));
+        self.lists.push(id);
+    }
+
+    fn read(mut self, md: &str) -> Self {
+        use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+        let options =
+            Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+        for event in Parser::new_ext(md, options) {
+            if self.blocks.len() >= MAX_DOCX_BLOCKS {
+                break;
+            }
+            match event {
+                Event::Start(Tag::Heading { level, .. }) => {
+                    self.end_paragraph();
+                    self.heading = Some(match level {
+                        HeadingLevel::H1 => 1,
+                        HeadingLevel::H2 => 2,
+                        HeadingLevel::H3 => 3,
+                        HeadingLevel::H4 => 4,
+                        HeadingLevel::H5 => 5,
+                        HeadingLevel::H6 => 6,
+                    });
+                }
+                Event::End(TagEnd::Heading(_)) => {
+                    self.end_paragraph();
+                    self.heading = None;
+                }
+                Event::Start(Tag::Strong) => self.bold += 1,
+                Event::End(TagEnd::Strong) => self.bold = self.bold.saturating_sub(1),
+                Event::Start(Tag::Emphasis) => self.italic += 1,
+                Event::End(TagEnd::Emphasis) => self.italic = self.italic.saturating_sub(1),
+                Event::Start(Tag::BlockQuote(_)) => {
+                    self.end_paragraph();
+                    self.quotes += 1;
+                }
+                Event::End(TagEnd::BlockQuote(_)) => {
+                    self.end_paragraph();
+                    self.quotes = self.quotes.saturating_sub(1);
+                }
+                Event::Start(Tag::List(first)) => self.open_list(first),
+                Event::End(TagEnd::List(_)) => {
+                    self.lists.pop();
+                }
+                Event::Start(Tag::Item) => {
+                    self.end_paragraph();
+                    self.item_pending = true;
+                }
+                Event::Start(Tag::CodeBlock(_)) => {
+                    self.end_paragraph();
+                    self.code_block = true;
+                }
+                Event::End(TagEnd::CodeBlock) => self.code_block = false,
+                Event::End(TagEnd::Paragraph | TagEnd::Item) => self.end_paragraph(),
+                Event::Start(Tag::Table(columns)) => {
+                    self.end_paragraph();
+                    let n = columns.len().max(1);
+                    self.table = Some(DocxTable {
+                        col_widths_pt: vec![483.0 / n as f32; n],
+                        rows: Vec::new(),
+                        rtl: false,
+                    });
+                }
+                Event::Start(Tag::TableHead) => {
+                    self.header_row = true;
+                    if let Some(t) = &mut self.table {
+                        t.rows.push(Vec::new());
+                    }
+                }
+                Event::End(TagEnd::TableHead) => self.header_row = false,
+                Event::Start(Tag::TableRow) => {
+                    if let Some(t) = &mut self.table {
+                        t.rows.push(Vec::new());
+                    }
+                }
+                Event::End(TagEnd::TableCell) => {
+                    let cell = DocxCell {
+                        paragraphs: vec![self.take_paragraph()],
+                        grid_span: 1,
+                        shade: self.header_row.then_some((0.93, 0.94, 0.96)),
+                    };
+                    if let Some(row) = self.table.as_mut().and_then(|t| t.rows.last_mut()) {
+                        row.push(cell);
+                    }
+                }
+                Event::End(TagEnd::Table) => {
+                    if let Some(t) = self.table.take() {
+                        self.blocks.push(DocxBlock::Table(t));
+                    }
+                }
+                Event::TaskListMarker(done) => self.text(if done { "[x] " } else { "[ ] " }),
+                Event::Text(t) if self.code_block => self.code_lines(&t),
+                Event::Text(t) | Event::Code(t) => self.text(&t),
+                Event::SoftBreak => self.glued = false,
+                Event::HardBreak if self.table.is_none() => self.end_paragraph(),
+                Event::HardBreak => self.glued = false,
+                _ => {}
+            }
+        }
+        self.end_paragraph();
+        self
+    }
+}
+
+/// Convert a Markdown file into a PDF with selectable text. Pictures are left out.
+pub fn markdown_to_pdf(input: &Path, output: &Path) -> Result<u32> {
+    if std::fs::metadata(input)?.len() > MAX_MARKDOWN_BYTES {
+        return Err(PdfError::InvalidInput(
+            "Markdown file is larger than 16 MB".into(),
+        ));
+    }
+    let raw = std::fs::read(input)?;
+    let text = String::from_utf8_lossy(&raw);
+    let md = MarkdownBuilder::default().read(text.trim_start_matches('\u{feff}'));
+    let mut renderer = DocxRenderer::with_page((595.0, 842.0, 56.0, 56.0, 56.0, 56.0));
+    renderer.numbering = md.numbering;
+    renderer.counters = md.counters;
+    renderer.render_blocks(&md.blocks, "(Empty Markdown document)");
     renderer.finish(input, output)
+}
+
+#[cfg(test)]
+mod markdown_tests {
+    use super::*;
+
+    fn line(p: &DocxParagraph) -> String {
+        let words: Vec<&str> = p.words.iter().map(|w| w.text.as_str()).collect();
+        words.join(" ")
+    }
+
+    #[test]
+    fn markdown_keeps_structure() {
+        let md = MarkdownBuilder::default().read(
+            "# Title\n\nSome **bold**, *soft*\nwrapped text.\n\n3. three\n4. four\n   - sub\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nx = 1\n    y = 2\n```\n",
+        );
+        let paras: Vec<&DocxParagraph> = md
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                DocxBlock::Paragraph(p) => Some(p),
+                DocxBlock::Table(_) => None,
+            })
+            .collect();
+        let text: Vec<String> = paras.iter().map(|p| line(p)).collect();
+        assert_eq!(
+            text,
+            [
+                "Title",
+                "Some bold, soft wrapped text.",
+                "three",
+                "four",
+                "sub",
+                "x = 1",
+                "y = 2"
+            ]
+        );
+        assert_eq!(paras[0].heading, Some(1));
+        assert!(paras[1].words[1].bold && paras[1].words[2].italic);
+        let (first, second) = (paras[2].list.unwrap(), paras[3].list.unwrap());
+        assert_eq!(first, second);
+        assert_eq!(md.counters[&first], 2);
+        assert_eq!(paras[4].list.unwrap().1, 1);
+        assert!(paras[6].indent_left > paras[5].indent_left);
+        let table = md.blocks.iter().find_map(|b| match b {
+            DocxBlock::Table(t) => Some(t),
+            DocxBlock::Paragraph(_) => None,
+        });
+        assert_eq!(line(&table.unwrap().rows[1][1].paragraphs[0]), "2");
+    }
 }
