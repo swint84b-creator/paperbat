@@ -1034,5 +1034,9 @@
   "claude.intro": "Collez le lien de votre page PDF translator. Il est mémorisé uniquement sur cet ordinateur. Les PDF que vous y collez sont envoyés à Claude.",
   "claude.save": "Enregistrer et continuer",
   "settings.claude_link": "Lien de la page Claude",
-  "settings.claude_link_hint": "Utilisé par Traduire ou résumer avec Claude. Effacez-le pour qu'il soit redemandé."
+  "settings.claude_link_hint": "Utilisé par Traduire ou résumer avec Claude. Effacez-le pour qu'il soit redemandé.",
+  "studio.search.previous": "Précédent (flèche gauche)",
+  "studio.search.next": "Suivant (Entrée ou flèche droite)",
+  "studio.search.show_list": "Afficher tous les résultats",
+  "studio.search.keys": "Entrée ou → suivant · ← précédent · Échap fermer"
 }

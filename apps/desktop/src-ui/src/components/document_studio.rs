@@ -934,6 +934,17 @@ fn copy_to_clipboard(text: &str) -> bool {
     false
 }
 
+/// Next or previous position in a list, going round at either end.
+fn step_wrapped(pos: usize, total: usize, forward: bool) -> usize {
+    if total == 0 {
+        0
+    } else if forward {
+        (pos + 1) % total
+    } else {
+        (pos.min(total - 1) + total - 1) % total
+    }
+}
+
 #[component]
 pub fn DocumentStudio(
     tab: Signal<OpenTab>,
@@ -1122,6 +1133,11 @@ pub fn DocumentStudio(
     // Search, Summary, Compare, Bookmarks, Forms, Preflight & Extracted Text
     let (search_query, set_search_query) = signal(String::new());
     let (search_hits, set_search_hits) = signal::<Vec<SearchHit>>(Vec::new());
+    // Small window under the search box: Enter and the arrows walk through the pages found.
+    let (search_nav_open, set_search_nav_open) = signal(false);
+    let (search_pos, set_search_pos) = signal(0usize);
+    // What the results on screen belong to
+    let (searched_query, set_searched_query) = signal(String::new());
     let (extracted_text, set_extracted_text) = signal::<Option<String>>(None);
     let (summary, set_summary) = signal::<Option<PdfSummary>>(None);
     let (compare_report, set_compare_report) = signal::<Option<CompareReport>>(None);
@@ -1963,6 +1979,8 @@ pub fn DocumentStudio(
                 set_active_index.set(0);
                 set_rendered_pages.set(HashMap::new());
                 set_search_hits.set(Vec::new());
+                set_search_nav_open.set(false);
+                set_searched_query.set(String::new());
                 set_compare_report.set(None);
                 set_meta_title.set(current.meta.title.clone().unwrap_or_default());
                 set_meta_author.set(current.meta.author.clone().unwrap_or_default());
@@ -2714,6 +2732,24 @@ pub fn DocumentStudio(
         }
     };
 
+    let show_search_hit = move |pos: usize| {
+        let Some(page) = search_hits.with_untracked(|h| h.get(pos).map(|h| h.page_number)) else {
+            return;
+        };
+        set_search_pos.set(pos);
+        if let Some(idx) =
+            pages.with_untracked(|list| list.iter().position(|p| p.source_page == page))
+        {
+            scroll_to_page(idx);
+        }
+    };
+    let step_search = move |forward: bool| {
+        let total = search_hits.with_untracked(Vec::len);
+        if total > 0 {
+            show_search_hit(step_wrapped(search_pos.get_untracked(), total, forward));
+        }
+    };
+
     // Keyboard shortcuts scoped to DocumentStudio (cleaned up cleanly on unmount)
     let key_handle =
         window_event_listener(leptos::ev::keydown, move |e: web_sys::KeyboardEvent| {
@@ -2861,6 +2897,38 @@ pub fn DocumentStudio(
                     .unwrap_or(1.15);
                 apply_anchored_zoom(fit_p, None, false);
                 return;
+            }
+            // The search window takes Enter and the arrows while it is open, unless a dialog is up
+            // or another button has the focus.
+            let in_dialog = || {
+                web_sys::window()
+                    .and_then(|w| w.document())
+                    .and_then(|d| d.query_selector(".modal-backdrop").ok().flatten())
+                    .is_some()
+            };
+            if search_nav_open.get_untracked() && !ctrl && !in_dialog() {
+                let on_other_button = tag == "BUTTON"
+                    && e.target()
+                        .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                        .and_then(|el| el.closest(".search-nav").ok().flatten())
+                        .is_none();
+                let step = match key.as_str() {
+                    "Escape" => {
+                        e.prevent_default();
+                        set_search_nav_open.set(false);
+                        return;
+                    }
+                    _ if typing => None,
+                    "Enter" if !on_other_button => Some(!e.shift_key()),
+                    "ArrowRight" => Some(true),
+                    "ArrowLeft" => Some(false),
+                    _ => None,
+                };
+                if let Some(forward) = step {
+                    e.prevent_default();
+                    step_search(forward);
+                    return;
+                }
             }
             if key == "Escape" {
                 // An open page context menu closes before anything else.
@@ -3400,6 +3468,15 @@ pub fn DocumentStudio(
         if query.trim().is_empty() {
             return;
         }
+        // The keys go to the search window from here on, not to the text box
+        if let Some(el) = search_input_ref.get_untracked() {
+            let _ = el.blur();
+        }
+        // Same words again: go on to the next page found
+        if search_nav_open.get_untracked() && query == searched_query.get_untracked() {
+            step_search(true);
+            return;
+        }
         let path = tab.with_untracked(|t| t.meta.file_path.clone());
         set_busy.set(true);
         wasm_bindgen_futures::spawn_local(async move {
@@ -3435,7 +3512,9 @@ pub fn DocumentStudio(
                         ));
                     }
                     set_search_hits.try_set(hits);
-                    set_right_tab.try_set(Some(RightDrawerTab::Search));
+                    set_search_pos.try_set(0);
+                    set_searched_query.try_set(query);
+                    set_search_nav_open.try_set(true);
                 }
                 Err(err) => on_status.run((StatusKind::Err, err)),
             }
@@ -5138,6 +5217,80 @@ pub fn DocumentStudio(
                             on:input=move |ev| set_search_query.set(event_target_value(&ev))
                             placeholder=move || i18n.t("studio.find_placeholder", "Find text (Ctrl+F)")
                         />
+                        <Show when=move || search_nav_open.get()>
+                            <div class="search-nav" role="status">
+                                <div class="search-nav-row">
+                                    <button
+                                        type="button"
+                                        class="mini-btn"
+                                        disabled=move || search_hits.with(|h| h.len() < 2)
+                                        title=move || i18n.t("studio.search.previous", "Previous (Left arrow)")
+                                        aria-label=move || i18n.t("studio.search.previous", "Previous (Left arrow)")
+                                        on:click=move |_| step_search(false)
+                                    >
+                                        {svg_icon(IC_ARROW_LEFT, 16, "currentColor")}
+                                    </button>
+                                    <strong>
+                                        {move || {
+                                            let pos = search_pos.get();
+                                            search_hits.with(|hits| match hits.get(pos) {
+                                                Some(h) => format!(
+                                                    "{} / {} · {}",
+                                                    pos + 1,
+                                                    hits.len(),
+                                                    i18n.tf("common.page_n", "Page {page}", &[("page", &h.page_number.to_string())]),
+                                                ),
+                                                None => i18n.tf(
+                                                    "studio.status.no_matches",
+                                                    "No matches for \"{query}\".",
+                                                    &[("query", &searched_query.get())],
+                                                ),
+                                            })
+                                        }}
+                                    </strong>
+                                    <button
+                                        type="button"
+                                        class="mini-btn"
+                                        disabled=move || search_hits.with(|h| h.len() < 2)
+                                        title=move || i18n.t("studio.search.next", "Next (Enter or Right arrow)")
+                                        aria-label=move || i18n.t("studio.search.next", "Next (Enter or Right arrow)")
+                                        on:click=move |_| step_search(true)
+                                    >
+                                        {svg_icon(IC_ARROW_RIGHT, 16, "currentColor")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="mini-btn"
+                                        title=move || i18n.t("studio.search.show_list", "Show all results")
+                                        aria-label=move || i18n.t("studio.search.show_list", "Show all results")
+                                        on:click=move |_| set_right_tab.set(Some(RightDrawerTab::Search))
+                                    >
+                                        {svg_icon(IC_LIST, 15, "currentColor")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="mini-btn"
+                                        title=move || i18n.t("common.close", "Close")
+                                        aria-label=move || i18n.t("common.close", "Close")
+                                        on:click=move |_| set_search_nav_open.set(false)
+                                    >
+                                        {svg_icon(IC_X, 15, "currentColor")}
+                                    </button>
+                                </div>
+                                <Show when=move || search_hits.with(|h| !h.is_empty())>
+                                    <p dir="auto">
+                                        {move || {
+                                            search_hits.with(|h| {
+                                                h.get(search_pos.get()).map(|h| format!("…{}…", h.snippet))
+                                            })
+                                        }}
+                                    </p>
+                                    <p class="search-nav-keys">
+                                        {move || i18n.t("studio.search.keys", "Enter or → next · ← previous · Esc close")}
+                                    </p>
+                                </Show>
+                            </div>
+                        </Show>
                     </form>
 
                     <button
@@ -8382,7 +8535,7 @@ pub fn DocumentStudio(
                                                 <p style="color:var(--text-muted);font-size:12px">{move || i18n.t("studio.search.empty", "No search results yet.")}</p>
                                             }.into_any()
                                         } else {
-                                            hits.into_iter().map(|h| {
+                                            hits.into_iter().enumerate().map(|(pos, h)| {
                                                 let pnum = h.page_number;
                                                 let match_count = h.match_count;
                                                 let snip = format!("…{}…", h.snippet);
@@ -8391,11 +8544,7 @@ pub fn DocumentStudio(
                                                         type="button"
                                                         class="suggested-tile"
                                                         style="align-items:flex-start;text-align:left"
-                                                        on:click=move |_| {
-                                                            if let Some(idx) = pages.with_untracked(|pl| pl.iter().position(|p| p.source_page == pnum)) {
-                                                                scroll_to_page(idx);
-                                                            }
-                                                        }
+                                                        on:click=move |_| show_search_hit(pos)
                                                     >
                                                         <strong>{move || i18n.tf("common.page_n_hits", "Page {page} ({count})", &[("page", &pnum.to_string()), ("count", &match_count.to_string())])}</strong>
                                                         <span dir="auto" style="font-size:11px;color:var(--text-muted);unicode-bidi:plaintext">{snip}</span>
@@ -9602,5 +9751,19 @@ mod zoom_anchor_tests {
             resolve_zoom_anchor_client(100.0, 50.0, 800.0, 600.0, None),
             (500.0, 350.0)
         );
+    }
+}
+
+#[cfg(test)]
+mod search_nav_tests {
+    use super::step_wrapped;
+
+    #[test]
+    fn search_goes_round_at_both_ends() {
+        assert_eq!(step_wrapped(0, 3, true), 1);
+        assert_eq!(step_wrapped(2, 3, true), 0);
+        assert_eq!(step_wrapped(0, 3, false), 2);
+        assert_eq!(step_wrapped(0, 1, true), 0);
+        assert_eq!(step_wrapped(0, 0, false), 0);
     }
 }

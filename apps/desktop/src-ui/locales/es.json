@@ -1034,5 +1034,9 @@
   "claude.intro": "Paste the link of your PDF translator page. It is remembered on this computer only. PDFs you paste there are sent to Claude.",
   "claude.save": "Save and continue",
   "settings.claude_link": "Claude page link",
-  "settings.claude_link_hint": "Used by Translate or Summarize with Claude. Clear it to be asked again."
+  "settings.claude_link_hint": "Used by Translate or Summarize with Claude. Clear it to be asked again.",
+  "studio.search.previous": "Previous (Left arrow)",
+  "studio.search.next": "Next (Enter or Right arrow)",
+  "studio.search.show_list": "Show all results",
+  "studio.search.keys": "Enter or → next · ← previous · Esc close"
 }

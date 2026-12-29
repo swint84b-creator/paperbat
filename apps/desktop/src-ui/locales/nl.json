@@ -1034,5 +1034,9 @@
   "claude.intro": "Plak de link van je PDF translator-pagina. Die wordt alleen op deze computer onthouden. PDF's die je daar plakt, worden naar Claude gestuurd.",
   "claude.save": "Opslaan en doorgaan",
   "settings.claude_link": "Link van de Claude-pagina",
-  "settings.claude_link_hint": "Gebruikt door Vertalen of samenvatten met Claude. Maak leeg om opnieuw gevraagd te worden."
+  "settings.claude_link_hint": "Gebruikt door Vertalen of samenvatten met Claude. Maak leeg om opnieuw gevraagd te worden.",
+  "studio.search.previous": "Vorige (pijl links)",
+  "studio.search.next": "Volgende (Enter of pijl rechts)",
+  "studio.search.show_list": "Alle resultaten tonen",
+  "studio.search.keys": "Enter of → volgende · ← vorige · Esc sluiten"
 }
